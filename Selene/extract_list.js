@@ -36,7 +36,7 @@
         artist: al ? (al.textContent || '').replace(/\s+/g, ' ').trim() : ''
       });
     }
-    return JSON.stringify({ items: out, title: (document.title || '') });
+    return JSON.stringify({ items: out, title: (document.title || ''), ready: document.readyState });
   } catch (e) {
     return JSON.stringify({ error: String(e) });
   }

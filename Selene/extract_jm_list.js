@@ -35,7 +35,7 @@
       var mm2 = document.documentElement.innerHTML.match(/共\s*(\d+)\s*(?:個|个|部)/);
       if (mm2) total = mm2[1];
     }
-    return JSON.stringify({ items: items, total: total });
+    return JSON.stringify({ items: items, total: total, ready: document.readyState });
   } catch (e) {
     return JSON.stringify({ error: String(e) });
   }

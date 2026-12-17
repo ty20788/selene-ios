@@ -1,0 +1,6 @@
+{
+  "versionCode": 3,
+  "versionName": "2.1",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.1/selene-2.1.apk",
+  "notes": "2.1 更新：\n· 修复 hanime1 / 18comic 的 Cloudflare 验证循环、18comic 验证串到 hanime1\n· 18comic 与 ASMR 拆成独立界面（漫画下滑式阅读；ASMR 走 kikoeru 风界面：媒体库、作品页、底部播放条）\n· ASMR 社团页：翻译版归到原版社团\n· 新增小 tag 识别搜索（#标签 / 卡片 tag / 搜索框 #标签）\n· 底部改为 视频 / 漫画 / ASMR / 收藏 / 我的 五个分区"
+}

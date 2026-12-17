@@ -53,7 +53,8 @@
       title: pageTitle || title,
       images: imgs,
       scramble: scramble,
-      series: series
+      series: series,
+      ready: document.readyState
     });
   } catch (e) {
     return JSON.stringify({ error: String(e) });

@@ -94,7 +94,8 @@
       tags: tags,
       desc: descEl ? (descEl.textContent || '').replace(/\r/g, '').trim() : '',
       download: dl ? (dl.getAttribute('href') || '') : '',
-      related: rel
+      related: rel,
+      ready: document.readyState
     });
   } catch (e) {
     return JSON.stringify({ error: String(e) });

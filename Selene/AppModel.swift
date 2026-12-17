@@ -26,6 +26,7 @@ final class NavHook: NSObject, WKNavigationDelegate {
 final class AppModel: NSObject, ObservableObject, WKScriptMessageHandler {
 
     @Published var verifyURL: URL?
+    @Published var verifySrc = "hm"
     private(set) var webView: WKWebView!
 
     static let hanime = "https://hanime1.me"
@@ -34,7 +35,7 @@ final class AppModel: NSObject, ObservableObject, WKScriptMessageHandler {
     static let iwaraApi = "https://api.iwara.tv"
     static let asmrSite = "https://www.asmr.one"
     static let asmrApi = "https://api.asmr.one"
-    static let updateDefault = "https://raw.githubusercontent.com/selene-app/selene-updates/main/update.json"
+    static let updateDefault = "https://raw.githubusercontent.com/ty20788/selene-ios/main/update.json"
 
     private struct Job {
         let path: String
@@ -372,7 +373,9 @@ final class AppModel: NSObject, ObservableObject, WKScriptMessageHandler {
         case "openExternal":
             if let u = URL(string: sa(args, 0)) { UIApplication.shared.open(u) }
         case "verify":
-            verifyURL = URL(string: Self.hanime + "/")
+            let vsrc = sa(args, 0)
+            verifySrc = (vsrc == "jm") ? "jm" : "hm"
+            verifyURL = URL(string: (verifySrc == "jm" ? Self.jm : Self.hanime) + "/")
         case "share":
             shareText(sa(args, 0))
         default:
@@ -382,7 +385,7 @@ final class AppModel: NSObject, ObservableObject, WKScriptMessageHandler {
 
     func finishVerify() {
         verifyURL = nil
-        let js = "window.__NA&&window.__NA.onVerify&&window.__NA.onVerify();"
+        let js = "window.__NA&&window.__NA.onVerify&&window.__NA.onVerify('\(verifySrc)');"
         webView.evaluateJavaScript(js, completionHandler: nil)
     }
 

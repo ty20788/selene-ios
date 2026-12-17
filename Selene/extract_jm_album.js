@@ -109,7 +109,8 @@
       pages: pages,
       date: date,
       views: views,
-      likes: likes
+      likes: likes,
+      ready: document.readyState
     });
   } catch (e) {
     return JSON.stringify({ error: String(e) });

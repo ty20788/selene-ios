@@ -22,7 +22,7 @@
       checkUpdate: function () { post({ m: "checkUpdate", args: [] }); },
       keepAlive: function (on, t) { post({ m: "keepAlive", args: [!!on, t || ""] }); },
       openExternal: function (u) { post({ m: "openExternal", args: [u || ""] }); },
-      verify: function () { post({ m: "verify", args: [] }); },
+      verify: function (src) { post({ m: "verify", args: [src || "hm"] }); },
       toast: function (s) { post({ m: "toast", args: [String(s == null ? "" : s)] }); },
       share: function (s) { post({ m: "share", args: [String(s == null ? "" : s)] }); },
       exitApp: function () { post({ m: "exitApp", args: [] }); }
