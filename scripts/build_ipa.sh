@@ -4,10 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 xcodebuild -project Selene.xcodeproj -target Selene \
-  -configuration Release -sdk iphoneos -derivedDataPath build \
+  -configuration Release -sdk iphoneos \
+  CONFIGURATION_BUILD_DIR="$PWD/build" \
   CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO build
 
-APP="$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)"
+APP="$(find build -maxdepth 1 -name '*.app' | head -1)"
 test -n "$APP"
 rm -rf Payload selene-unsigned.ipa
 mkdir -p Payload
