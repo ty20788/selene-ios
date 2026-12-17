@@ -134,7 +134,8 @@ final class AppModel: NSObject, ObservableObject, WKScriptMessageHandler {
         cfg.defaultWebpagePreferences.allowsContentJavaScript = true
         cfg.websiteDataStore = .default()
         let w = WKWebView(frame: .zero, configuration: cfg)
-        w.customUserAgent = desktopUA()
+        // 用 WKWebView 自带 UA：自定义桌面 UA 会让 UA 与 Client Hints / 平台指纹对不上，
+        // Cloudflare 会一直弹验证
         return w
     }
 

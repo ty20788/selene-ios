@@ -62,7 +62,7 @@ struct VerifyWeb: UIViewRepresentable {
         cfg.defaultWebpagePreferences.allowsContentJavaScript = true
         cfg.websiteDataStore = .default()
         let w = WKWebView(frame: .zero, configuration: cfg)
-        w.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        // 和隐藏 WebView 一样用自带 UA，避免 Cloudflare 反复挑战
         w.load(URLRequest(url: url))
         return w
     }
