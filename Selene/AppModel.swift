@@ -299,7 +299,7 @@ final class AppModel: NSObject, ObservableObject, WKScriptMessageHandler {
         runFetch(job)
     }
 
-    func runFetch(_ job: Job) {
+    private func runFetch(_ job: Job) {
         let js = """
         const r = await fetch(url, {credentials:'include', headers:{'Accept':'application/json'}});
         const t = await r.text();
