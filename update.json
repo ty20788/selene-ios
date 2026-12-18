@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "2.3",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.3/selene-2.3.apk",
-  "notes": "2.3 更新：\n· hanime1 标签搜索改用官网 tags[] 参数（之前塞进 query= 所以点了没反应）\n· 点标签会清掉旧关键词、标签模式（单标签/所有标签/全部显示）行为对齐\n· 加载更快：页面开始加载 300ms 就抽取；只有挑战页/未就绪才重试；空结果立刻显示不再空等\n· 验证后「直接抽当前页」的 URL 比对忽略 Cloudflare 追加的 __cf_* 参数"
+  "versionCode": 6,
+  "versionName": "2.4",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.4/selene-2.4.apk",
+  "notes": "2.4 更新：\n· 修复里番 / 泡面番点进去没有内容：/search 页卡片是 <a> 整卡（不是 .video-item-container），列表现已两种形状都抽\n· 全界面简体：类型/排序 chip 显示简体（里番、泡面番、观看次数…），下发的筛选参数仍是站点要的繁体值\n· hanime1 标题/作者/标签/简介转简体（OpenCC 字表）\n· 详情页海报补 data-poster"
 }

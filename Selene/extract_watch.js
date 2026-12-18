@@ -83,7 +83,7 @@
     return JSON.stringify({
       id: idm ? idm[1] : '',
       title: T(document.querySelector('#shareBtn-title')) || (document.title || '').replace(/\s*-\s*Hanime1\.me.*$/, ''),
-      poster: v ? (v.getAttribute('poster') || '') : '',
+      poster: v ? (v.getAttribute('poster') || v.getAttribute('data-poster') || '') : '',
       sources: sources,
       artist: T(artistEl),
       artistUrl: artistEl ? (artistEl.getAttribute('href') || '') : '',
