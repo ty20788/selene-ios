@@ -66,6 +66,8 @@
           chapters.push({ id: mm[1], title: ('第' + mm[2] + '话' + mm[3]).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() });
         }
       }
+      // 没有章节列表的单话本子：它自己就是一章，photo id = album id（jmcomic 同样这么兜底）
+      if (!chapters.length && id) chapters.push({ id: id, title: '第 1 话' });
 
       var scramble = '';
       var sm = html.match(/var\s+scramble_id\s*=\s*(\d+)/);
