@@ -19,6 +19,7 @@
       var cover = '';
       if (img) cover = img.getAttribute('data-original') || img.getAttribute('data-src') || img.getAttribute('src') || '';
       if (cover.indexOf('//') === 0) cover = 'https:' + cover;
+      else if (cover.charAt(0) === '/') cover = location.origin + cover;
       var titleEl = c.querySelector('.video-title');
       var title = titleEl ? (titleEl.textContent || '').trim() : (img ? (img.getAttribute('title') || '') : '');
       var tags = [], ta = c.querySelectorAll('.tags a');
