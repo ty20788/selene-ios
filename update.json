@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "2.5",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.5/selene-2.5.apk",
-  "notes": "2.5 更新：\n· 修复漫画板块拉不到内容：浏览改走 /albums（18comic 搜索页空关键词会报错），搜索才用 /search/photos\n· 修复漫画详情页（base64 壳页面）抽不到书名/章节：自动解 base64 再解析\n· 封面/图片相对地址自动补全\n· 版本 2.5 / versionCode 7"
+  "versionCode": 8,
+  "versionName": "2.6",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.6/selene-2.6.apk",
+  "notes": "2.6 更新：\n· 漫画 / ASMR 各自新增标签选择页（预放常用标签，点一下直接搜）\n· 视频板块新增独立音量开关（静音/开声，带记忆）\n· 修复 ASMR 封面模糊（改用高清 mainCoverUrl）\n· 修复漫画点进去看不到内容（单话本子无章节列表时兜底为第 1 话，可点开始阅读）"
 }
