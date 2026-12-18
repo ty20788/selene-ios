@@ -26,6 +26,7 @@
       var src = el.getAttribute('data-original') || el.getAttribute('data-src') || el.getAttribute('src') || '';
       if (!src || src.indexOf('/media/') < 0) continue;
       if (src.indexOf('//') === 0) src = 'https:' + src;
+      else if (src.charAt(0) === '/') src = location.origin + src;
       if (src.indexOf('http') !== 0) continue;
       if (seen[src]) continue;
       seen[src] = 1;
