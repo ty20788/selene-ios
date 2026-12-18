@@ -1126,8 +1126,12 @@
 
   /* ====================================================== 漫画板块（18comic · 独立界面） */
   function jmPath(query, page, sort, time){
-    return "/search/photos?search_query=" + encodeURIComponent(query || "") + "&page=" + (page || 1)
-      + "&o=" + encodeURIComponent(sort || "mr") + "&t=" + encodeURIComponent(time || "a") + "&main_tag=0";
+    var q = String(query || "").trim();
+    var tail = "&page=" + (page || 1) + "&o=" + encodeURIComponent(sort || "mr") + "&t=" + encodeURIComponent(time || "a");
+    // 18comic：浏览用 /albums（分类页），关键词搜索才用 /search/photos
+    // （search/photos 搜索词为空或太短时站点直接给错误框，什么都抽不到）
+    if (!q) return "/albums?page=" + (page || 1) + "&o=" + encodeURIComponent(sort || "mr") + "&t=" + encodeURIComponent(time || "a");
+    return "/search/photos?search_query=" + encodeURIComponent(q) + tail + "&main_tag=0";
   }
   function jmCardHtml(it){
     if (!it || !it.id) return "";
@@ -2150,7 +2154,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.4 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.5 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -2175,7 +2179,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.4 · iwara / hanime1 / 18comic / asmr.one"); };
+  window.showAbout = function(){ toast("selene 2.5 · iwara / hanime1 / 18comic / asmr.one"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
