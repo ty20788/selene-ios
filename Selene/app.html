@@ -427,6 +427,11 @@
   .am-time{font-size:10px;color:var(--dim2);white-space:nowrap;flex:0 0 auto;font-variant-numeric:tabular-nums}
   .am-btn{background:transparent;border:0;color:#eef2ff;font-size:19px;padding:6px 8px;line-height:1;flex:0 0 auto}
   .am-btn:active{transform:scale(.92)}
+  /* 标签选择页（漫画 / ASMR 各一个） */
+  .taggrid{display:flex;flex-wrap:wrap;gap:8px;padding:6px 12px 24px}
+  .tagchip{font-size:13px;line-height:1.2;padding:9px 14px;border-radius:999px;background:rgba(143,183,255,.12);
+    border:1px solid rgba(143,183,255,.28);color:#bfd6ff;white-space:nowrap}
+  .tagchip:active{transform:scale(.95);background:rgba(143,183,255,.22)}
 </style>
 </head>
 <body>
@@ -817,6 +822,7 @@
       return;
     }
     if (h.indexOf("#/comic") === 0){
+      if (h === "#/comic/tags"){ renderComicTags(); return; }
       var ca = h.match(/^#\/comic\/album\/(\d+)/);
       if (ca){ renderComicAlbum(ca[1]); return; }
       var cr = h.match(/^#\/comic\/read\/(\d+)/);
@@ -829,6 +835,7 @@
     }
     if (h.indexOf("#/asmr") === 0){
       TAB = "asmr"; bodyMode("k-mode"); setTab("asmr");
+      if (h === "#/asmr/tags"){ renderAsmrTags(); return; }
       var aw = h.match(/^#\/asmr\/work\/(\d+)/);
       if (aw){ renderAsmrWork(aw[1]); window.scrollTo(0, 0); return; }
       var ac = h.match(/^#\/asmr\/circle\/(\d+)/);
@@ -1147,11 +1154,25 @@
         }).join("") + '</div>' : '')
       + '</div>';
   }
+  var JM_PRESET_TAGS = ["同人","单本","短篇","韩漫","美漫","日漫","3D","Cosplay","其他","中文","全彩","无修正","人妻","校园","NTR","纯爱","调教","触手","百合","伪娘","黑丝","催眠"];
+  function renderComicTags(){
+    TAB = "comic"; bodyMode("cm-mode"); setTab("comic");
+    var h = '';
+    h += '<div class="cm-dtop"><button class="hbtn" onclick="location.hash=\'#/comic\'">←</button>'
+      + '<div class="dt">漫画标签</div></div>';
+    h += '<div class="k-pad" style="padding-top:8px;color:#8f9ab8;font-size:12px">点一个标签，直接搜这个标签的漫画</div>';
+    h += '<div class="taggrid">' + JM_PRESET_TAGS.map(function(t){
+      return '<span class="tagchip" onclick="tagSearch(\'jm\',\'' + jsArg(t) + '\')">#' + esc(t) + '</span>';
+    }).join("") + '</div>';
+    $("main").innerHTML = h;
+    window.scrollTo(0, 0);
+  }
   function renderComic(){
     bodyMode("cm-mode");
     var h = '';
     h += '<div class="cm-head"><div><div class="cm-brand">☾ 漫画</div>'
-      + '<div class="cm-sub">18comic · 独立板块 · 下滑式阅读</div></div></div>';
+      + '<div class="cm-sub">18comic · 独立板块 · 下滑式阅读</div></div>'
+      + '<button class="hbtn" onclick="location.hash=\'#/comic/tags\'">🏷 标签</button></div>';
     h += '<div class="sbox">'
       + '<input id="cmq" type="search" enterkeyhint="search" placeholder="搜漫画 / 作者 / #标签…" autocomplete="off" value="' + esc(CM.q) + '">'
       + '<button class="go" onclick="doComicSearch()">搜索</button></div>';
@@ -1329,8 +1350,8 @@
     var ti = w.translation_info || {};
     return {
       src: "am", id: String(w.id), title: w.title || ("#" + w.id),
-      cover: w.samCoverUrl || w.thumbnailCoverUrl || w.mainCoverUrl || "",
-      coverBig: w.mainCoverUrl || w.samCoverUrl || "",
+      cover: w.mainCoverUrl || w.thumbnailCoverUrl || w.samCoverUrl || "",
+      coverBig: w.mainCoverUrl || w.thumbnailCoverUrl || w.samCoverUrl || "",
       circleId: w.circle_id || (w.circle && w.circle.id) || 0,
       circleName: w.name || (w.circle && w.circle.name) || "",
       circleResolved: false,
@@ -1444,11 +1465,26 @@
     }
     return h + '</div>';
   }
+  var AM_PRESET_TAGS = ["连续高潮","多P/乱交","手交","内射/中出","催眠音声","深喉","低语","自慰帮手","舔耳","口交","乳交","痴女","巨乳","卖淫","双胞胎","人外娘/魔物娘","环绕音","纯爱/甜蜜","后宫","怀孕","调教","露出","女仆","淫语"];
+  function renderAsmrTags(){
+    TAB = "asmr"; bodyMode("k-mode"); setTab("asmr");
+    var h = '';
+    h += '<div class="k-head" style="position:sticky;top:0">'
+      + '<button class="k-ico" onclick="location.hash=\'#/asmr\'">←</button>'
+      + '<div class="k-title">标签</div></div>';
+    h += '<div class="k-pad" style="padding-top:8px;color:#8f9ab8;font-size:12px">点一个标签，搜所有带这个标签的音声</div>';
+    h += '<div class="taggrid">' + AM_PRESET_TAGS.map(function(t){
+      return '<span class="tagchip" onclick="tagSearch(\'am\',\'' + jsArg(t) + '\')">#' + esc(t) + '</span>';
+    }).join("") + '</div>';
+    $("main").innerHTML = h;
+    window.scrollTo(0, 0);
+  }
   function renderAsmr(){
     bodyMode("k-mode");
     var h = '';
     h += '<div class="k-head">'
       + '<div class="k-title">媒体库<small id="amCount"></small></div>'
+      + '<button class="k-ico" title="标签" onclick="location.hash=\'#/asmr/tags\'">🏷</button>'
       + '<button class="k-ico" title="搜索" onclick="toggleAsmrSearch()">🔍</button>'
       + '<button class="k-ico" title="排序" onclick="toggleAsmrSortPanel()">↕</button>'
       + '<button class="k-ico" title="切换视图" onclick="toggleAsmrView()">' + (AS.view === "grid" ? "☰" : "▦") + '</button>'
@@ -1839,7 +1875,7 @@
     if (!AW.tracks || !AW.tracks.length){ toast("还没有音轨"); return; }
     AP.list = AW.tracks.slice(); AP.workId = AW.id;
     AP.workTitle = (AW.data && AW.data.title) || "";
-    AP.cover = (AW.data && (AW.data.samCoverUrl || AW.data.mainCoverUrl)) || "";
+    AP.cover = (AW.data && (AW.data.mainCoverUrl || AW.data.thumbnailCoverUrl || AW.data.samCoverUrl)) || "";
     amPlayIndex(0);
   };
   window.amPlayTrack = function(key){
@@ -1850,7 +1886,7 @@
     if (idx < 0) return;
     AP.list = AW.tracks.slice(); AP.workId = AW.id;
     AP.workTitle = (AW.data && AW.data.title) || "";
-    AP.cover = (AW.data && (AW.data.samCoverUrl || AW.data.mainCoverUrl)) || "";
+    AP.cover = (AW.data && (AW.data.mainCoverUrl || AW.data.thumbnailCoverUrl || AW.data.samCoverUrl)) || "";
     initAmAudioOnce();
     if (AP.activeKey === key && AP.audio && !AP.audio.paused){ AP.audio.pause(); return; }
     amPlayIndex(idx);
@@ -2154,7 +2190,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.5 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.6 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -2179,7 +2215,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.5 · iwara / hanime1 / 18comic / asmr.one"); };
+  window.showAbout = function(){ toast("selene 2.6 · iwara / hanime1 / 18comic / asmr.one"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
@@ -2332,6 +2368,7 @@
       +   '<div class="ptop"><button class="pbtn" onclick="goBackView()">←</button><div class="pt" id="ptitle">' + esc(d.title || "") + '</div></div>'
       +   '<div class="pctrls">'
       +     '<button class="pbtn" id="pplay">▶</button>'
+      +     '<button class="pbtn" id="pmute" onclick="toggleMute()">🔊</button>'
       +     '<span class="ptime" id="ptime">00:00 / 00:00</span>'
       +     '<input type="range" id="pseek" min="0" max="1000" step="1" value="0">'
       +     '<button class="pbtn" id="pspeed">1.0x</button>'
@@ -2377,6 +2414,7 @@
       + '</div>';
     h += '<div class="dact">'
       + '<button class="btn" onclick="pickSubtitle()">📜 外挂字幕</button>'
+      + '<button class="btn" id="muteBtn" onclick="toggleMute()">' + (SET.muted ? "🔇 声音：关" : "🔊 声音：开") + '</button>'
       + '<button class="btn" onclick="cycleBoost()">🔊 音量 <span id="boostL">100%</span></button>'
       + (SUB.cues.length ? '<button class="btn" onclick="clearSubtitle()">✕ 字幕 ' + esc(SUB.name || "") + '</button>' : '')
       + '</div>';
@@ -2618,6 +2656,21 @@
     var el = $("boostL");
     if (el) el.textContent = Math.round(PV.boost * 100) + "%";
   }
+  function updateMuteUi(){
+    var b = $("muteBtn");
+    if (b) b.textContent = SET.muted ? "🔇 声音：关" : "🔊 声音：开";
+    var pm = $("pmute");
+    if (pm) pm.textContent = SET.muted ? "🔇" : "🔊";
+  }
+  window.toggleMute = function(){
+    var v = PV.v;
+    if (!v){ toast("先打开一个视频"); return; }
+    v.muted = !v.muted;
+    SET.muted = !!v.muted;
+    saveKV("set", SET);
+    updateMuteUi();
+    toast(v.muted ? "已静音" : "已开声");
+  };
 
   function setKeepAlive(on){
     try {
@@ -2637,6 +2690,7 @@
     v.defaultPlaybackRate = 1; v.playbackRate = 1;
     v.preload = "metadata";
     v.crossOrigin = null;
+    v.muted = !!SET.muted;
     var bg = $("pbg");
     if (bg && d.poster) bg.style.backgroundImage = 'url("' + String(d.poster).replace(/"/g, "%22") + '")';
     var pc = $("pcover");
@@ -2651,6 +2705,7 @@
     renderVRow();
     bindPlayer();
     updateBoostLabel();
+    updateMuteUi();
     updateSubsUi();
     if (PV.srcs.length && SET.autoplay){
       try { var p = v.play(); if (p && p.catch) p.catch(function(){}); } catch(e){}
