@@ -1924,18 +1924,20 @@
   window.removeTag = function(t){
     var st = SE[SRC];
     st.tags = (st.tags || []).filter(function(x){ return x !== t; });
-    if (st.tags.length || st.ran){ st.q = effectiveQuery(); loadSearch(true); renderSearchTags(); }
+    st.page = 1; st.items = []; st.done = false; st.err = ""; st.challenge = false; st.ran = true; st.loading = false;
+    renderSearchTags();
+    if (st.tags.length || (st.q || "").trim()) loadSearch(true);
+    else renderSearchBody();
   };
 
   function effectiveQuery(){
     var st = SE[SRC];
     var tags = st.tags || [];
-    var base = (st.q || "").trim();
     if (tags.length){
-      if (SET.tagMode === "single") return (base ? base + " " : "") + tags[0];
-      return (base ? base + " " : "") + tags.join(" ");
+      if (SET.tagMode === "single") return tags[0];
+      return tags.join(" ");
     }
-    return base;
+    return (st.q || "").trim();
   }
   function renderSearchBody(){
     var box = $("searchBody");
@@ -1994,7 +1996,7 @@
     if (!st.tags) st.tags = [];
     if (SET.tagMode === "single") st.tags = [tag];
     else if (st.tags.indexOf(tag) < 0) st.tags.push(tag);
-    st.q = (st.q || "").trim();
+    st.q = "";
     st.page = 1; st.items = []; st.done = false; st.err = ""; st.ran = true; st.challenge = false; st.loading = false;
     if (location.hash.indexOf("#/video/search") === 0){ renderSearch(); loadSearch(true); }
     else location.hash = "#/video/search";
@@ -2015,7 +2017,7 @@
       var pendingCnt = tags.length, all = [], seen = {};
       for (var i = 0; i < tags.length; i++){
         (function(t){
-          var path = searchPath(SRC, t, 1);
+          var path = searchPath(SRC, t, 1, [t]);
           fetchSearchPath(path, function(err, arr){
             pendingCnt--;
             if (!err && arr && arr.length){
@@ -2033,7 +2035,9 @@
       return;
     }
     var q = effectiveQuery();
-    var path = searchPath(SRC, q, page);
+    var tg = tags.slice();
+    if (SET.tagMode === "single" && tg.length > 1) tg = [tg[0]];
+    var path = searchPath(SRC, q, page, tg);
     fetchSearchPath(path, function(err, arr){
       st.loading = false;
       if (err){ st.err = err; renderSearchBody(); return; }
@@ -2046,13 +2050,19 @@
     });
     function allSeen(item){ return false; }
   }
-  function searchPath(src, q, page){
+  function searchPath(src, q, page, tags){
     if (src === "iw"){
       return "/search?query=" + encodeURIComponent(q) + "&type=videos&page=" + page + "&limit=24&sort=" + encodeURIComponent(SE.iw.sort || "relevance");
     }
-    var p = "/search?query=" + encodeURIComponent(q);
-    if (page > 1) p += "&page=" + page;
-    return p;
+    // hanime1：标签走官网的 tags[] 参数（?search 页支持 tags[]=…，多个是 AND）
+    var parts = [];
+    if (tags && tags.length){
+      for (var i = 0; i < tags.length; i++) parts.push("tags%5B%5D=" + encodeURIComponent(tags[i]));
+    } else {
+      parts.push("query=" + encodeURIComponent(q || ""));
+    }
+    if (page > 1) parts.push("page=" + page);
+    return "/search?" + parts.join("&");
   }
   function fetchSearchPath(path, cb){
     if (SRC === "iw"){
@@ -2117,7 +2127,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.2 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.3 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -2142,7 +2152,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.2 · iwara / hanime1 / 18comic / asmr.one"); };
+  window.showAbout = function(){ toast("selene 2.3 · iwara / hanime1 / 18comic / asmr.one"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
@@ -3100,3 +3110,4 @@
 </script>
 </body>
 </html>
+

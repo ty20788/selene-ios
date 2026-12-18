@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "2.2",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.2/selene-2.2.apk",
-  "notes": "2.2 更新：\n· 修复 hanime1 验证一直卡 / 重复：WebView 改用真实 UA（和 Client Hints 一致），不再让 Cloudflare 把桌面假 UA 当机器人\n· 验证通过后不再整页重载，直接用已验证的页面抽取数据，避免二次挑战\n· 验证通过判定要等 cf_clearance cookie 落下，标题瞬变不再误判\n· 漫画 / ASMR / 小 tag 搜索等 2.1 功能保留"
+  "versionCode": 5,
+  "versionName": "2.3",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.3/selene-2.3.apk",
+  "notes": "2.3 更新：\n· hanime1 标签搜索改用官网 tags[] 参数（之前塞进 query= 所以点了没反应）\n· 点标签会清掉旧关键词、标签模式（单标签/所有标签/全部显示）行为对齐\n· 加载更快：页面开始加载 300ms 就抽取；只有挑战页/未就绪才重试；空结果立刻显示不再空等\n· 验证后「直接抽当前页」的 URL 比对忽略 Cloudflare 追加的 __cf_* 参数"
 }
