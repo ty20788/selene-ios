@@ -2190,7 +2190,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.6 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.7 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -2215,7 +2215,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.6 · iwara / hanime1 / 18comic / asmr.one"); };
+  window.showAbout = function(){ toast("selene 2.7 · iwara / hanime1 / 18comic / asmr.one"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
@@ -2480,8 +2480,11 @@
     if (!s || !a || a < s) return 0;
     if (a < 268850) return 10;
     var x = a < 421926 ? 10 : 8;
-    var fn = String(url).split('?')[0].split('/').pop();
+    var path = String(url).split('?')[0];
+    var fn = path.substring(path.lastIndexOf('/') + 1);
     if (/\.gif$/i.test(fn)) return 0;
+    // 关键：jmcomic 拼的 md5 是 aid + 「不带后缀」的文件名（00001 而不是 00001.jpg）
+    fn = fn.replace(/\.[^.]+$/, '');
     var h = md5hex(String(a) + fn);
     var num = h.charCodeAt(h.length - 1) % x;
     return num * 2 + 2;
@@ -2526,7 +2529,7 @@
     h += '<div class="reader" id="reader">';
     if (!imgs.length) h += '<div class="empty" style="margin:60px 12px 0"><div class="big">📄</div><p>这一话没有抽到图片，可能被 Cloudflare 挡了</p></div>';
     for (var i = 0; i < imgs.length; i++){
-      h += '<div class="rimg" id="rimg' + i + '"><div class="loadmore">' + (i + 1) + ' / ' + imgs.length + ' 加载中…</div></div>';
+      h += '<div class="rimg" id="rimg' + i + '" data-i="' + i + '" style="min-height:72vh"><div class="loadmore">' + (i + 1) + ' / ' + imgs.length + ' 加载中…</div></div>';
     }
     h += '<div class="rmeta">' + imgs.length + ' 页 · 下滑阅读</div></div>';
     h += '<div class="rd-nav">'
@@ -2536,37 +2539,71 @@
       + '</div>';
     $("main").innerHTML = h;
     window.scrollTo(0, 0);
-    for (var j = 0; j < imgs.length; j++){
-      (function(idx, url){
-        var box = $("rimg" + idx); if (!box) return;
-        var img = new Image();
-        img.referrerPolicy = "no-referrer";
-        img.onload = function(){
-          try {
-            var num = jmScrambleNum(d.scramble, d.id, url);
-            if (!num){ box.innerHTML = ''; img.className = 'rimg'; box.appendChild(img); return; }
-            var w = img.naturalWidth, hh = img.naturalHeight;
-            var cvs = document.createElement('canvas');
-            cvs.width = w; cvs.height = hh; cvs.className = 'rimg';
-            var ctx = cvs.getContext('2d');
-            var over = hh % num;
-            for (var k = 0; k < num; k++){
-              var move = Math.floor(hh / num);
-              var ySrc = hh - (move * (k + 1)) - over;
-              var yDst = move * k;
-              if (k === 0) move += over; else yDst += over;
-              try { ctx.drawImage(img, 0, ySrc, w, move, 0, yDst, w, move); } catch(e){}
-            }
-            box.innerHTML = ''; box.appendChild(cvs);
-          } catch(e){
-            box.innerHTML = ''; box.appendChild(img);
+
+    /* ---- 分页加载：只下视口附近 ±1.5 屏的页，最多同时 3 张 ---- */
+    var RD_MAX = 3;
+    var rdStarted = {}, rdActive = 0, rdDone = 0, rdQueue = [];
+    var cntEl = $("rdCount");
+    function rdBump(){ if (cntEl) cntEl.textContent = rdDone + " / " + imgs.length; }
+    function rdPump(){ while (rdActive < RD_MAX && rdQueue.length) rdGrab(rdQueue.shift()); }
+    function rdGrab(idx){
+      var url = imgs[idx];
+      var box = $("rimg" + idx); if (!box) return;
+      rdStarted[idx] = 2; rdActive++;
+      var img = new Image();
+      img.referrerPolicy = "no-referrer";
+      img.decoding = "async";
+      img.onload = function(){
+        rdActive--; rdDone++; rdBump();
+        img.onerror = null; img.onload = null;   // 后面要 img.src="" 释放原图，别让 error 回调把已画好的页覆盖
+        try {
+          box.style.minHeight = "";
+          var num = jmScrambleNum(d.scramble, d.id, url);
+          if (!num){ box.innerHTML = ''; img.className = 'rimg'; box.appendChild(img); rdPump(); return; }
+          var w = img.naturalWidth, hh = img.naturalHeight;
+          var cvs = document.createElement('canvas');
+          cvs.width = w; cvs.height = hh; cvs.className = 'rimg';
+          var ctx = cvs.getContext('2d');
+          var over = hh % num;
+          for (var k = 0; k < num; k++){
+            var move = Math.floor(hh / num);
+            var ySrc = hh - (move * (k + 1)) - over;
+            var yDst = move * k;
+            if (k === 0) move += over; else yDst += over;
+            try { ctx.drawImage(img, 0, ySrc, w, move, 0, yDst, w, move); } catch(e){}
           }
-        };
-        img.onerror = function(){
-          box.innerHTML = '<div class="loadmore">第 ' + (idx + 1) + ' 页加载失败（可能需要重新过验证/换网络）</div>';
-        };
-        img.src = url;
-      })(j, imgs[j]);
+          box.innerHTML = ''; box.appendChild(cvs);
+          try { img.src = ""; } catch(e2){}
+        } catch(e){
+          box.innerHTML = ''; box.appendChild(img);
+        }
+        rdPump();
+      };
+      img.onerror = function(){
+        rdActive--;
+        box.style.minHeight = "";
+        box.innerHTML = '<div class="loadmore">第 ' + (idx + 1) + ' 页加载失败（可能需要重新过验证/换网络）</div>';
+        rdPump();
+      };
+      img.src = url;
+    }
+    if ("IntersectionObserver" in window){
+      var io = new IntersectionObserver(function(entries){
+        for (var e = 0; e < entries.length; e++){
+          if (entries[e].isIntersecting){
+            var idx = parseInt(entries[e].target.getAttribute("data-i"), 10);
+            if (!isNaN(idx) && !rdStarted[idx]){ rdStarted[idx] = 1; rdQueue.push(idx); }
+            io.unobserve(entries[e].target);
+          }
+        }
+        rdPump();
+      }, { rootMargin: "60% 0px 60% 0px" });
+      for (var j = 0; j < imgs.length; j++){
+        var b = $("rimg" + j); if (b) io.observe(b);
+      }
+    } else {
+      for (var j2 = 0; j2 < imgs.length; j2++){ rdStarted[j2] = 1; rdQueue.push(j2); }
+      rdPump();
     }
   }
   window.retryReader = function(){ var id = RD.id; if (id) renderReader(id); };
