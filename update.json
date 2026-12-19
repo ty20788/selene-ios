@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "2.8",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.8/selene-2.8.apk",
-  "notes": "2.8 更新：\n· 新增收藏集：可以新建、改名，收藏时可以选放进哪个收藏集\n· 新增播放歌单：视频和 ASMR 音轨都能加进歌单，按顺序连播\n· 观看历史默认折叠起来（我的页点一下展开）"
+  "versionCode": 11,
+  "versionName": "2.9",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.9/selene-2.9.apk",
+  "notes": "2.9 更新：\n· 新增云同步：在我的页用 GitHub 令牌登录，收藏 / 收藏集 / 观看历史 / 播放歌单 / 设置自动同步到你的私有仓库\n· 支持自动同步、立即同步、退出登录，多设备改动按条目合并（删除也有墓碑保护）"
 }
