@@ -523,6 +523,14 @@
   </div>
 </div>
 
+<div class="modal" id="siteLoginModal">
+  <div class="mcard">
+    <h3>网站登录</h3>
+    <div id="siteBody" style="max-height:56vh;overflow-y:auto"></div>
+    <div class="mact"><button class="btn" onclick="closeSiteLogin()">关闭</button></div>
+  </div>
+</div>
+
 <div class="modal" id="syncModal">
   <div class="mcard">
     <h3>云同步</h3>
@@ -631,6 +639,7 @@
   var syncBusy = false, syncAgain = false, syncApplying = false;
   var syncTimer = null, syncDue = 0;
   var syncSeq = 0, syncPending = {};
+  var LIST_POS = {};   // 返回列表时恢复滚动位置（#/video、#/video/search）
   var prevHash = "";
   var TAB = "video";
   var PENDING_UPD = null;
@@ -836,6 +845,7 @@
     } catch(e){}
   }
   function resetSrcState(s){
+    if (s === "iw" || s === "hm"){ LIST_POS["#/video"] = 0; LIST_POS["#/video/search"] = 0; }
     if (L[s]) { L[s].challenge = false; L[s].ran = false; L[s].items = []; L[s].done = false; L[s].loading = false; L[s].err = ""; L[s].page = 1; }
     if (SE[s]) { SE[s].challenge = false; SE[s].ran = false; SE[s].items = []; SE[s].done = false; SE[s].loading = false; SE[s].err = ""; SE[s].page = 1; }
     if (s === "jm") {
@@ -848,16 +858,18 @@
     var h = location.hash || "#/video";
     if (s === "hm" || s === "iw") {
       if (/^#\/video\/watch\//.test(h)) { retryWatch(); return; }
-      if (h.indexOf("#/video/search") === 0) { renderSearch(); if (SE[SRC].ran) loadSearch(true); return; }
+      if (h.indexOf("#/video/search") === 0) { renderSearch(); if (SE[SRC]){ SE[SRC].ran = true; loadSearch(true); } return; }
       if (h === "#/fav" || h === "#/mine" || h === "#/pl") { route(); return; }
-      TAB = "video"; bodyMode(""); setTab("video"); renderHome(); loadHome(true);
+      TAB = "video"; bodyMode(""); setTab("video"); renderHome();
+      if (L[s]) L[s].ran = true;   // 验证/登录后这一次重拉要算「已拉过」，否则退出视频回来 route() 又会整页重拉并滚回顶部
+      loadHome(true);
       return;
     }
     if (s === "jm") {
       var ma = h.match(/^#\/comic\/album\/(\d+)/);
       if (ma) { renderComicAlbum(ma[1], true); return; }
       if (/^#\/comic\/read\//.test(h)) { retryReader(); return; }
-      if (h.indexOf("#/comic") === 0) { TAB = "comic"; setTab("comic"); renderComic(); loadComic(true); return; }
+      if (h.indexOf("#/comic") === 0) { TAB = "comic"; setTab("comic"); renderComic(); CM.ran = true; loadComic(true); return; }
       route();
     }
   }
@@ -871,8 +883,14 @@
   }
   function route(){
     var h = location.hash || "#/video";
-    if (prevHash && prevHash.indexOf("#/video/watch/") === 0 && h.indexOf("#/video/watch/") !== 0){
+    var oldHash = prevHash;
+    var wasWatch = !!(oldHash && oldHash.indexOf("#/video/watch/") === 0);
+    var nowWatch = h.indexOf("#/video/watch/") === 0;
+    if (wasWatch && !nowWatch){
       leaveWatch();
+    }
+    if (!wasWatch && nowWatch && oldHash && (oldHash === "#/video" || oldHash.indexOf("#/video/search") === 0)){
+      LIST_POS[oldHash] = window.scrollY || 0;   // 进视频详情前记住列表滚到哪了
     }
     prevHash = h;
 
@@ -896,7 +914,9 @@
       renderSearch();
       var sst = SE[SRC];
       if (sst.ran && !sst.loading && !sst.items.length && !sst.done && !sst.err && !sst.challenge) loadSearch(true);
-      window.scrollTo(0, 0);
+      var sp0 = (wasWatch && LIST_POS["#/video/search"]) ? LIST_POS["#/video/search"] : 0;
+      window.scrollTo(0, sp0);
+      if (sp0) setTimeout(function(){ try { window.scrollTo(0, sp0); } catch(e){} }, 60);
       return;
     }
     if (h.indexOf("#/comic") === 0){
@@ -931,7 +951,9 @@
     TAB = "video"; bodyMode(""); setTab("video");
     renderHome();
     if (!L[SRC].ran){ L[SRC].ran = true; loadHome(true); }
-    window.scrollTo(0, 0);
+    var hp = (wasWatch && h === "#/video" && LIST_POS["#/video"] && L[SRC].items && L[SRC].items.length) ? LIST_POS["#/video"] : 0;
+    window.scrollTo(0, hp);
+    if (hp) setTimeout(function(){ try { window.scrollTo(0, hp); } catch(e){} }, 60);
   }
   window.addEventListener("hashchange", function(){ try { route(); } catch(e){ console.log(e); } });
 
@@ -955,6 +977,7 @@
     if (location.hash.indexOf("#/video/search") === 0){ renderSearch(); return; }
     renderHome();
     if (!L[SRC].ran){ L[SRC].ran = true; loadHome(true); }
+    window.scrollTo(0, 0);
   };
 
   /* ---------------- 卡片 / 通用片段 ---------------- */
@@ -2669,8 +2692,9 @@
   function renderMine(){
     var h = '';
     h += '<div class="brand-row"><div><div class="brand" style="font-size:17px">我的</div>'
-      + '<div class="brand-sub">歌单 · 历史 · 同步 · 设置</div></div></div>';
+      + '<div class="brand-sub">歌单 · 历史 · 网站登录 · 同步 · 设置</div></div></div>';
     h += '<div class="setrow" onclick="location.hash=\'#/pl\'">播放歌单<small>' + PLS.length + ' 个 · 自己配的视频 / 音声单</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="openSiteLogin()">网站登录<small>登录 iwara / hanime1 / 18comic / asmr.one，App 内共用登录状态</small><span style="color:#8b93a6">›</span></div>';
     h += '<div class="setrow" onclick="openSync()">云同步<small>' + esc(syncRowLabel()) + '</small><span style="color:#8b93a6">›</span></div>';
     h += '<div class="sec-tt" style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="toggleHis()">观看历史<small>' + HIS.length + ' 条</small><span style="margin-left:auto;color:#8b93a6;font-size:11.5px;font-weight:400">' + (SET.hisOpen ? "收起 ▴" : "展开 ▾") + '</span></div>';
     if (SET.hisOpen){
@@ -2705,7 +2729,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.9 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.10 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -2742,7 +2766,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.9 · iwara / hanime1 / 18comic / asmr.one"); };
+  window.showAbout = function(){ toast("selene 2.10 · iwara / hanime1 / 18comic / asmr.one"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
@@ -4096,6 +4120,47 @@
     if (SYNCCFG.auto) syncTouch(400);
     else if (syncTimer){ clearTimeout(syncTimer); syncTimer = null; syncDue = 0; }
     toast(SYNCCFG.auto ? "已开启自动同步" : "已关闭自动同步");
+  };
+
+  /* ====================== 网站登录（App 内登录，会话与隐藏 WebView 共用） ====================== */
+  var SITE_LOGIN_ORDER = ["iw","hm","jm","am"];
+  var SITE_LOGIN_NAME = { iw:"iwara", hm:"hanime1", jm:"18comic", am:"asmr.one" };
+  function siteCookieInfo(src){
+    var s = "";
+    try { s = (NA && NA.siteCookieInfo) ? NA.siteCookieInfo(src) : ""; } catch(e){}
+    var o = null; try { o = s ? JSON.parse(s) : null; } catch(e){}
+    return (o && typeof o === "object") ? o : { count:0, token:false };
+  }
+  function renderSiteLoginModal(){
+    var b = $("siteBody"); if (!b) return;
+    var h = '<div style="font-size:12px;color:#c9d3f0;line-height:1.65">在 App 里打开站点自己的登录页，登录后该站点的隐藏页面 / API 请求会共用登录（Cookie + 本地令牌）。登录完点顶部「完成」。</div>';
+    for (var i = 0; i < SITE_LOGIN_ORDER.length; i++){
+      var s = SITE_LOGIN_ORDER[i];
+      var c = siteCookieInfo(s);
+      var st = "Cookie " + (c.count || 0);
+      if (s === "iw" || s === "am") st += (c.token ? " · 已检测到登录令牌" : " · 未检测到登录令牌");
+      h += '<div class="setrow" style="margin-top:10px;padding:11px 13px">'
+        + '<div><div style="font-size:13px;font-weight:700">' + esc(SITE_LOGIN_NAME[s]) + '</div>'
+        + '<small style="margin-top:3px">' + esc(st) + '</small></div>'
+        + '<button class="btn primary" style="padding:7px 16px" onclick="siteLoginGo(\'' + s + '\')">登录</button></div>';
+    }
+    b.innerHTML = h;
+  }
+  window.openSiteLogin = function(){ renderSiteLoginModal(); var m = $("siteLoginModal"); if (m) m.className = "modal show"; };
+  window.closeSiteLogin = function(){ var m = $("siteLoginModal"); if (m) m.className = "modal"; if (location.hash === "#/mine") renderMine(); };
+  window.siteLoginGo = function(src){
+    if (!NA || !NA.siteLogin){ toast("当前环境不支持站点登录（需要新版 App）"); return; }
+    try { NA.siteLogin(src); } catch(e){ toast("打不开登录页"); }
+  };
+  window.__NA.onSiteLogin = function(src, logged){
+    src = (src === "iw" || src === "hm" || src === "jm" || src === "am") ? src : "hm";
+    resetSrcState(src);
+    if (src === "am"){
+      AS.ran = false; AS.page = 1; AS.items = []; AS.done = false; AS.err = ""; AS.loading = false;
+    }
+    if (document.querySelector("#siteLoginModal.show")) renderSiteLoginModal();
+    if (location.hash === "#/mine" && !document.querySelector(".modal.show")) renderMine();
+    toast("已同步 " + (SITE_LOGIN_NAME[src] || src) + " 登录状态");
   };
 
   /* ---------------- 启动 ---------------- */
