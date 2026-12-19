@@ -523,6 +523,14 @@
   </div>
 </div>
 
+<div class="modal" id="syncModal">
+  <div class="mcard">
+    <h3>云同步</h3>
+    <div id="syncBody"></div>
+    <div class="mact"><button class="btn" onclick="closeSync()">关闭</button></div>
+  </div>
+</div>
+
 <div class="modal" id="nameModal">
   <div class="mcard">
     <h3 id="nameT">新建收藏集</h3>
@@ -613,6 +621,16 @@
   var SET  = kv("set", { autoplay:true });
   if (SET.hisOpen == null) SET.hisOpen = false;
   if (!SET.tagMode) SET.tagMode = "single";
+  /* ---- 云同步（GitHub 登录 · 私有仓库 selene-sync） ---- */
+  var SYNCCFG = kv("sync", { token:"", login:"", lastSync:0, auto:true });
+  if (SYNCCFG.auto == null) SYNCCFG.auto = true;
+  var SYNC_REPO = "selene-sync";
+  var SYNC_FILE = "sync.json";
+  var TOMB = kv("tomb", {});          // 删除墓碑：key -> 时间戳
+  var SYNCST = { busy:false, msg:"", err:false };
+  var syncBusy = false, syncAgain = false, syncApplying = false;
+  var syncTimer = null, syncDue = 0;
+  var syncSeq = 0, syncPending = {};
   var prevHash = "";
   var TAB = "video";
   var PENDING_UPD = null;
@@ -632,8 +650,10 @@
   }
   function saveKV(k, v){
     try {
+      if (k === "set" && v && typeof v === "object") v.ts = Date.now();
       var s = JSON.stringify(v);
       if (NA) NA.kvSet(k, s); else localStorage.setItem("sl_" + k, s);
+      if (k === "fav" || k === "fcol" || k === "pls" || k === "set" || k === "tomb") syncTouch(1500);
     } catch(e){}
   }
   function toast(msg){
@@ -812,6 +832,7 @@
         setKeepAlive(false);
       }
       W.src = null; W.id = null; W.data = null;
+      syncTouch(1500);
     } catch(e){}
   }
   function resetSrcState(s){
@@ -2247,15 +2268,16 @@
   window.colRenameOpen = function(id){
     var c = colFind(id); if (!c) return;
     openNameModal("给收藏集改名", c.name, function(name){
-      c.name = name; saveKV("fcol", FCOL);
+      c.name = name; c.ts = Date.now(); saveKV("fcol", FCOL);
       renderFav();
       toast("已改名为「" + name + "」");
     });
   };
   window.colDelete = function(id){
     var c = colFind(id); if (!c) return;
+    tombMark("c|" + id, c.ts || 0);
     FCOL = FCOL.filter(function(x){ return x.id !== id; });
-    for (var i = 0; i < FAV.length; i++) if (FAV[i].col === id) FAV[i].col = "";
+    for (var i = 0; i < FAV.length; i++) if (FAV[i].col === id){ FAV[i].col = ""; FAV[i].uts = Date.now(); }
     saveKV("fcol", FCOL); saveKV("fav", FAV);
     FAVVIEW.col = "all";
     renderFav();
@@ -2336,6 +2358,7 @@
       FAV.unshift(it);
     }
     it.col = col || "";
+    it.uts = Date.now();
     saveKV("fav", FAV);
     favPickClose();
     favBtnSync();
@@ -2346,6 +2369,8 @@
   window.favPickRemove = function(){
     if (!FPICK) return;
     var f = FPICK;
+    var old = findFavItem(f.src, f.id);
+    tombMark("f|" + f.src + "|" + f.id, old ? (old.uts || old.ts || 0) : 0);
     FAV = FAV.filter(function(x){ return !(x.id === f.id && srcOf(x) === f.src); });
     saveKV("fav", FAV);
     favPickClose();
@@ -2415,7 +2440,7 @@
       if (!k || have[k]){ skip++; continue; }
       have[k] = 1; p.items.push(e); added++;
     }
-    if (added) saveKV("pls", PLS);
+    if (added){ p.ts = Date.now(); saveKV("pls", PLS); }
     return { added:added, skip:skip };
   }
   window.plSelect = function(id){ PLUI.id = id; renderPl(); };
@@ -2430,13 +2455,14 @@
   window.plRenameOpen = function(id){
     var p = plFind(id); if (!p) return;
     openNameModal("给歌单改名", p.name, function(name){
-      p.name = name; saveKV("pls", PLS);
+      p.name = name; p.ts = Date.now(); saveKV("pls", PLS);
       renderPl();
       toast("已改名为「" + name + "」");
     });
   };
   window.plDelete = function(id){
     var p = plFind(id); if (!p) return;
+    tombMark("p|" + id, p.ts || 0);
     if (PLPLAY.pid === id){
       PLPLAY.active = false; PLPLAY.pid = null; PLPLAY.idx = -1; AP.fromPl = false;
       if (AP.audio){ try { AP.audio.pause(); } catch(e){} }
@@ -2450,6 +2476,7 @@
   window.plRemove = function(pid, j){
     var p = plFind(pid); if (!p) return;
     p.items.splice(j, 1);
+    p.ts = Date.now();
     if (PLPLAY.pid === pid && PLPLAY.active){
       if (j === PLPLAY.idx){
         PLPLAY.active = false; AP.fromPl = false;
@@ -2642,8 +2669,9 @@
   function renderMine(){
     var h = '';
     h += '<div class="brand-row"><div><div class="brand" style="font-size:17px">我的</div>'
-      + '<div class="brand-sub">歌单 · 历史 · 设置</div></div></div>';
+      + '<div class="brand-sub">歌单 · 历史 · 同步 · 设置</div></div></div>';
     h += '<div class="setrow" onclick="location.hash=\'#/pl\'">播放歌单<small>' + PLS.length + ' 个 · 自己配的视频 / 音声单</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="openSync()">云同步<small>' + esc(syncRowLabel()) + '</small><span style="color:#8b93a6">›</span></div>';
     h += '<div class="sec-tt" style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="toggleHis()">观看历史<small>' + HIS.length + ' 条</small><span style="margin-left:auto;color:#8b93a6;font-size:11.5px;font-weight:400">' + (SET.hisOpen ? "收起 ▴" : "展开 ▾") + '</span></div>';
     if (SET.hisOpen){
     if (!HIS.length) h += '<div class="empty" style="padding:22px 12px"><p>还没看过什么</p></div>';
@@ -2677,14 +2705,23 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.8 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.9 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
-    HIS = HIS.filter(function(x){ return !(x.id === id && (!src || srcOf(x) === src)); });
-    saveKV("his", HIS); renderMine();
+    var kept = [];
+    for (var i = 0; i < HIS.length; i++){
+      var x = HIS[i];
+      if (x.id === id && (!src || srcOf(x) === src)) tombMark("h|" + srcOf(x) + "|" + x.id, x.ts || 0);
+      else kept.push(x);
+    }
+    HIS = kept;
+    saveKV("his", HIS); syncTouch(1200); renderMine();
   };
-  window.clearHis = function(){ HIS = []; saveKV("his", HIS); renderMine(); };
+  window.clearHis = function(){
+    for (var i = 0; i < HIS.length; i++) tombMark("h|" + srcOf(HIS[i]) + "|" + HIS[i].id, HIS[i].ts || 0);
+    HIS = []; saveKV("his", HIS); syncTouch(1200); renderMine();
+  };
   window.toggleHis = function(){
     SET.hisOpen = !SET.hisOpen; saveKV("set", SET); renderMine();
   };
@@ -2705,7 +2742,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.8 · iwara / hanime1 / 18comic / asmr.one"); };
+  window.showAbout = function(){ toast("selene 2.9 · iwara / hanime1 / 18comic / asmr.one"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
@@ -3657,8 +3694,8 @@
 
   function favToggleBy(src, id, title, cover, artist){
     if (!id) return;
-    if (isFav(src, id)){ FAV = FAV.filter(function(x){ return !(x.id === id && srcOf(x) === src); }); toast("已取消收藏"); }
-    else { FAV.unshift({ src:src, id:id, title:title || ("" + id), cover:cover || "", artist:artist || "", dur:"", stats:[], ts: Date.now() }); toast("已收藏"); }
+    if (isFav(src, id)){ var old = findFavItem(src, id); tombMark("f|" + src + "|" + id, old ? (old.uts || old.ts || 0) : 0); FAV = FAV.filter(function(x){ return !(x.id === id && srcOf(x) === src); }); toast("已取消收藏"); }
+    else { FAV.unshift({ src:src, id:id, title:title || ("" + id), cover:cover || "", artist:artist || "", dur:"", stats:[], ts: Date.now(), uts: Date.now() }); toast("已收藏"); }
     saveKV("fav", FAV);
     var b = $("favBtn");
     if (b){ var on = isFav(src, id); b.className = "btn" + (on ? " favon" : ""); b.textContent = on ? "♥ 已收藏" : "♡ 收藏"; }
@@ -3728,6 +3765,339 @@
     box.innerHTML = h;
   })();
 
+  /* ====================== 云同步（GitHub 登录 · 私有仓库 selene-sync） ====================== */
+  function tombMark(key, prevTs){
+    if (!key) return;
+    var p = +prevTs || 0;
+    var t = Date.now();
+    if (p + 1 > t) t = p + 1;   // 被删的东西时间戳更“新”时（设备时钟偏/别处写入），墓碑也要压过它
+    if (TOMB[key] && TOMB[key] > t) t = TOMB[key];
+    TOMB[key] = t;
+    saveKV("tomb", TOMB);
+  }
+  function saveSyncCfg(){ saveKV("sync", SYNCCFG); }
+  function utf8b64(str){
+    try {
+      var s = String(str);
+      var bin = "";
+      if (window.TextEncoder){
+        var bytes = new TextEncoder().encode(s);
+        for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      } else {
+        bin = unescape(encodeURIComponent(s));
+      }
+      return btoa(bin);
+    } catch(e){ return ""; }
+  }
+  function b64utf8(b64){
+    try {
+      var bin = atob(String(b64).replace(/\s+/g, ""));
+      if (window.TextDecoder){
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new TextDecoder("utf-8").decode(bytes);
+      }
+      return decodeURIComponent(escape(bin));
+    } catch(e){ return ""; }
+  }
+  window.__NA.onSync = function(id, json){
+    var cb = syncPending[id];
+    if (!cb) return;
+    delete syncPending[id];
+    var w;
+    try { w = JSON.parse(json); } catch(e){ cb("响应解析失败", null, -1); return; }
+    var st = (w && typeof w.status === "number") ? w.status : -1;
+    var body = (w && w.body) ? String(w.body) : "";
+    var data = null;
+    if (body){ try { data = JSON.parse(body); } catch(e){ data = null; } }
+    if (st >= 200 && st < 300){ cb(null, data, st); return; }
+    var msg = (data && (data.message || data.error)) ? (data.message || data.error) : ("HTTP " + st);
+    if (st === 401) msg = "令牌无效或已过期（401）";
+    else if (st === 403) msg = "没有权限（403）：" + msg;
+    else if (st === 404) msg = "找不到（404）：" + msg;
+    cb(msg, data, st);
+  };
+  function ghReq(method, path, body, cb, tokenOverride){
+    if (!NA || !NA.syncHttp){ cb("当前环境不支持云同步（需要新版 App）", null, -1); return; }
+    var url = /^https?:\/\//.test(path) ? path : ("https://api.github.com" + path);
+    var reqId = "y" + (++syncSeq);
+    syncPending[reqId] = cb;
+    var tk = (tokenOverride != null) ? tokenOverride : (SYNCCFG.token || "");
+    try { NA.syncHttp(method, url, tk, body ? JSON.stringify(body) : "", reqId); }
+    catch(e){ delete syncPending[reqId]; cb("bridge: " + e, null, -1); }
+  }
+  function syncTouch(delay){
+    if (syncApplying || !SYNCCFG.token || !SYNCCFG.auto) return;
+    delay = delay || 1500;
+    var due = Date.now() + delay;
+    if (syncTimer && syncDue <= due) return;
+    if (syncTimer) clearTimeout(syncTimer);
+    syncDue = due;
+    syncTimer = setTimeout(function(){
+      syncTimer = null; syncDue = 0;
+      syncNow({ silent:true });
+    }, delay);
+  }
+  function syncUiMsg(msg, isErr){
+    SYNCST.msg = msg || ""; SYNCST.err = !!isErr;
+    var el = $("syncMsg");
+    if (el){ el.textContent = SYNCST.msg; el.style.color = isErr ? "#ffb3c8" : "#9fd8b4"; }
+  }
+  function syncRowLabel(){
+    if (!SYNCCFG.token) return "未登录 · 登录 GitHub 自动同步收藏 / 歌单 / 历史";
+    var s = "已登录 @" + (SYNCCFG.login || "GitHub");
+    if (SYNCCFG.lastSync) s += " · 上次 " + ago(SYNCCFG.lastSync);
+    else s += " · 还没同步过";
+    if (SYNCST.busy) s += " · 同步中…";
+    return s;
+  }
+  function syncPayload(){
+    var tomb = {};
+    for (var k in TOMB) if (Object.prototype.hasOwnProperty.call(TOMB, k)) tomb[k] = TOMB[k];
+    return { app:"selene", v:1, ts:Date.now(), fav:FAV, fcol:FCOL, his:HIS, pls:PLS, set:SET, tomb:tomb };
+  }
+  function sMerge(remote){
+    if (!remote || typeof remote !== "object") return;
+    var rt = (remote.tomb && typeof remote.tomb === "object") ? remote.tomb : {};
+    for (var k in rt){
+      if (Object.prototype.hasOwnProperty.call(rt, k) && typeof rt[k] === "number" && (!TOMB[k] || rt[k] > TOMB[k])) TOMB[k] = rt[k];
+    }
+    var cutoff = Date.now() - 30 * 24 * 3600 * 1000;
+    for (var tk in TOMB) if (TOMB[tk] < cutoff) delete TOMB[tk];
+    var i, key, st, cur;
+
+    /* 收藏（key f|src|id，按 uts||ts 取新；墓碑更晚则删） */
+    var fmap = {};
+    function putFav(it){
+      if (!it || it.id == null) return;
+      key = "f|" + srcOf(it) + "|" + it.id;
+      st = it.uts || it.ts || 0;
+      if (TOMB[key] && TOMB[key] >= st) return;
+      cur = fmap[key];
+      if (!cur || st > (cur.uts || cur.ts || 0)) fmap[key] = it;
+    }
+    for (i = 0; i < FAV.length; i++) putFav(FAV[i]);
+    if (Object.prototype.toString.call(remote.fav) === "[object Array]") for (i = 0; i < remote.fav.length; i++) putFav(remote.fav[i]);
+    var nf = [];
+    for (var fk in fmap) nf.push(fmap[fk]);
+    nf.sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); });
+    FAV = nf;
+
+    /* 收藏集（key c|id，ts 新者胜） */
+    var cmap = {};
+    function putCol(c){
+      if (!c || !c.id) return;
+      key = "c|" + c.id; st = c.ts || 0;
+      if (TOMB[key] && TOMB[key] >= st) return;
+      cur = cmap[key];
+      if (!cur || st > (cur.ts || 0)) cmap[key] = c;
+    }
+    for (i = 0; i < FCOL.length; i++) putCol(FCOL[i]);
+    if (Object.prototype.toString.call(remote.fcol) === "[object Array]") for (i = 0; i < remote.fcol.length; i++) putCol(remote.fcol[i]);
+    var nc = [];
+    for (var ck in cmap) nc.push(cmap[ck]);
+    FCOL = nc;
+
+    /* 观看历史（key h|src|id，ts 新者胜，最多 60 条） */
+    var hmap = {};
+    function putHis(h){
+      if (!h || h.id == null) return;
+      key = "h|" + srcOf(h) + "|" + h.id; st = h.ts || 0;
+      if (TOMB[key] && TOMB[key] >= st) return;
+      cur = hmap[key];
+      if (!cur || st > (cur.ts || 0)) hmap[key] = h;
+    }
+    for (i = 0; i < HIS.length; i++) putHis(HIS[i]);
+    if (Object.prototype.toString.call(remote.his) === "[object Array]") for (i = 0; i < remote.his.length; i++) putHis(remote.his[i]);
+    var nh = [];
+    for (var hk in hmap) nh.push(hmap[hk]);
+    nh.sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); });
+    if (nh.length > 60) nh.length = 60;
+    HIS = nh;
+
+    /* 歌单（key p|id，ts 新者胜） */
+    var pmap = {};
+    function putPl(p){
+      if (!p || !p.id) return;
+      key = "p|" + p.id; st = p.ts || 0;
+      if (TOMB[key] && TOMB[key] >= st) return;
+      cur = pmap[key];
+      if (!cur || st > (cur.ts || 0)) pmap[key] = p;
+    }
+    for (i = 0; i < PLS.length; i++) putPl(PLS[i]);
+    if (Object.prototype.toString.call(remote.pls) === "[object Array]") for (i = 0; i < remote.pls.length; i++) putPl(remote.pls[i]);
+    var np = [];
+    for (var pk in pmap) np.push(pmap[pk]);
+    np.sort(function(a, b){ return (a.ts || 0) - (b.ts || 0); });
+    PLS = np;
+
+    /* 设置：整包按 ts 取新 */
+    if (remote.set && typeof remote.set === "object" && (remote.set.ts || 0) > (SET.ts || 0)){
+      try { SET = JSON.parse(JSON.stringify(remote.set)); } catch(e){}
+      if (SET.autoplay == null) SET.autoplay = true;
+      if (SET.hisOpen == null) SET.hisOpen = false;
+      if (!SET.tagMode) SET.tagMode = "single";
+    }
+  }
+  function syncEnsureRepo(cb){
+    var owner = SYNCCFG.login;
+    if (!owner){ cb("未登录"); return; }
+    ghReq("GET", "/repos/" + encodeURIComponent(owner) + "/" + SYNC_REPO, null, function(err, data, st){
+      if (!err){ cb(null); return; }
+      if (st === 404){
+        ghReq("POST", "/user/repos", { name:SYNC_REPO, description:"selene app sync data", private:true, auto_init:true }, function(err2, d2, st2){
+          if (!err2 || st2 === 422) cb(null);
+          else cb("创建私有同步仓库失败：" + (err2 || ("HTTP " + st2)));
+        });
+      } else cb(err);
+    });
+  }
+  function syncReadRemote(cb){
+    ghReq("GET", "/repos/" + encodeURIComponent(SYNCCFG.login) + "/" + SYNC_REPO + "/contents/" + SYNC_FILE, null, function(err, data, st){
+      if (st === 404){ cb(null, null, null); return; }
+      if (err){ cb(err, null, null); return; }
+      if (!data || Object.prototype.toString.call(data) === "[object Array]"){ cb("同步文件内容不对", null, null); return; }
+      var txt = "";
+      try {
+        if (data.content && data.encoding === "base64") txt = b64utf8(data.content);
+        else if (data.content) txt = String(data.content);
+      } catch(e){}
+      var obj = null;
+      if (txt){ try { obj = JSON.parse(txt); } catch(e){ obj = null; } }
+      if (txt && !obj){ cb("远端同步文件不是 JSON", null, null); return; }
+      cb(null, obj, data.sha || null);
+    });
+  }
+  function syncWriteRemote(payload, sha, cb){
+    var txt = JSON.stringify(payload);
+    var b64 = utf8b64(txt);
+    if (!b64 && txt){ cb("内容编码失败", -1); return; }
+    var body = { message:"selene sync " + new Date().toISOString(), content: b64 };
+    if (sha) body.sha = sha;
+    ghReq("PUT", "/repos/" + encodeURIComponent(SYNCCFG.login) + "/" + SYNC_REPO + "/contents/" + SYNC_FILE, body, function(err, data, st){
+      if (err){ cb(err, st); return; }
+      cb(null, st);
+    });
+  }
+  function syncRedraw(){
+    if (document.querySelector(".modal.show")) return;
+    var h = location.hash || "";
+    if (h === "#/mine") renderMine();
+    else if (h === "#/fav") renderFav();
+    else if (h === "#/pl") renderPl();
+  }
+  function syncNow(opts){
+    opts = opts || {};
+    if (!SYNCCFG.token){
+      if (!opts.silent){ syncUiMsg("还没有登录，先贴令牌登录", true); toast("先登录云同步"); }
+      return;
+    }
+    if (syncBusy){ syncAgain = true; return; }
+    if (!SYNCCFG.login){
+      ghReq("GET", "/user", null, function(err, u){
+        if (err){ if (!opts.silent){ SYNCST.err = true; SYNCST.msg = "同步失败：" + err; toast("同步失败：" + err); } if (document.querySelector("#syncModal.show")) renderSyncModal(); return; }
+        SYNCCFG.login = (u && u.login) || "";
+        saveSyncCfg();
+        syncNow(opts);
+      });
+      return;
+    }
+    syncBusy = true; SYNCST.busy = true;
+    syncUiMsg("同步中…", false);
+    function finish(err){
+      syncBusy = false; SYNCST.busy = false;
+      if (err){
+        SYNCST.err = true; SYNCST.msg = "同步失败：" + err;
+        if (!opts.silent) toast("同步失败：" + err);
+      } else {
+        SYNCCFG.lastSync = Date.now(); saveSyncCfg();
+        SYNCST.err = false; SYNCST.msg = "已同步 · " + new Date(SYNCCFG.lastSync).toLocaleTimeString();
+        if (!opts.silent) toast("云同步完成");
+        syncRedraw();
+      }
+      if (document.querySelector("#syncModal.show")) renderSyncModal();
+      if (location.hash === "#/mine" && !document.querySelector(".modal.show")) renderMine();
+      if (syncAgain){ syncAgain = false; syncNow({ silent:true }); }
+    }
+    syncEnsureRepo(function(e0){
+      if (e0){ finish(e0); return; }
+      syncReadRemote(function(e1, remote, sha){
+        if (e1){ finish(e1); return; }
+        if (remote){ try { sMerge(remote); } catch(ex){} }
+        syncApplying = true;
+        try {
+          saveKV("fav", FAV); saveKV("fcol", FCOL); saveKV("his", HIS); saveKV("pls", PLS); saveKV("tomb", TOMB);
+        } finally { syncApplying = false; }
+        var payload = syncPayload();
+        syncWriteRemote(payload, sha, function(e2, st2){
+          if (e2){
+            if (st2 === 409 && !opts._retry){
+              setTimeout(function(){
+                syncBusy = false; SYNCST.busy = false;
+                syncNow({ silent:true, _retry:true });
+              }, 1500);
+              return;
+            }
+            finish(e2); return;
+          }
+          finish(null);
+        });
+      });
+    });
+  }
+  function renderSyncModal(){
+    var b = $("syncBody"); if (!b) return;
+    var h = "";
+    if (!SYNCCFG.token){
+      h += '<div style="font-size:12px;color:#c9d3f0;line-height:1.7">用 GitHub 个人访问令牌登录。登录后收藏、收藏集、观看历史、播放歌单和设置会自动同步到你的私有仓库 <b>' + SYNC_REPO + '</b>。</div>';
+      h += '<input class="namein" id="syncToken" type="password" autocomplete="off" placeholder="粘贴令牌：ghp_… 或 github_pat_…">';
+      h += '<div class="mact" style="justify-content:flex-start;margin-top:10px"><button class="btn primary" onclick="syncLogin()">登录</button></div>';
+      h += '<div style="font-size:11px;color:#8b93a6;line-height:1.7;margin-top:8px">令牌需要 <b>repo</b> 权限（classic token），或者先手动建一个私有仓库 <b>' + SYNC_REPO + '</b>，再给 fine-grained 令牌 Contents 读写权限。令牌只存在本机。</div>';
+    } else {
+      h += '<div style="font-size:13px;line-height:1.6">已登录 <b>@' + esc(SYNCCFG.login || "GitHub") + '</b></div>';
+      h += '<div style="font-size:11.5px;color:#8b93a6;margin-top:4px">同步仓库：' + esc(SYNCCFG.login || "-") + '/' + SYNC_REPO + '（私有）</div>';
+      h += '<div style="font-size:11.5px;color:#8b93a6;margin-top:2px">上次同步：' + (SYNCCFG.lastSync ? esc(ago(SYNCCFG.lastSync)) : "还没同步过") + '</div>';
+      h += '<div class="pickrow" style="margin-top:10px"><span class="pickchip' + (SYNCCFG.auto ? " on" : "") + '" onclick="syncToggleAuto()">自动同步：' + (SYNCCFG.auto ? "开" : "关") + '</span></div>';
+      h += '<div class="mact" style="justify-content:flex-start;margin-top:10px"><button class="btn primary" onclick="syncNowUi()">立即同步</button><button class="btn" onclick="syncLogout()">退出登录</button></div>';
+    }
+    h += '<div id="syncMsg" style="font-size:11.5px;margin-top:10px;min-height:16px;color:' + (SYNCST.err ? '#ffb3c8' : '#9fd8b4') + '">' + esc(SYNCST.msg || "") + '</div>';
+    b.innerHTML = h;
+  }
+  window.openSync = function(){ renderSyncModal(); var m = $("syncModal"); if (m) m.className = "modal show"; };
+  window.closeSync = function(){ var m = $("syncModal"); if (m) m.className = "modal"; if (location.hash === "#/mine") renderMine(); };
+  window.syncNowUi = function(){ syncNow({}); };
+  window.syncLogin = function(){
+    var inp = $("syncToken");
+    var tok = inp ? String(inp.value || "").trim() : "";
+    if (!tok){ syncUiMsg("先把令牌贴进来", true); return; }
+    syncUiMsg("正在验证令牌…", false);
+    ghReq("GET", "/user", null, function(err, u, st){
+      if (err){ syncUiMsg(err, true); return; }
+      if (!u || !u.login){ syncUiMsg("返回内容不对", true); return; }
+      SYNCCFG.token = tok; SYNCCFG.login = u.login; SYNCCFG.lastSync = 0;
+      saveSyncCfg();
+      renderSyncModal();
+      syncUiMsg("登录成功 @" + u.login + "，开始同步…", false);
+      syncNow({});
+    }, tok);
+  };
+  window.syncLogout = function(){
+    SYNCCFG.token = ""; SYNCCFG.login = ""; SYNCCFG.lastSync = 0;
+    saveSyncCfg();
+    if (syncTimer){ clearTimeout(syncTimer); syncTimer = null; syncDue = 0; }
+    syncBusy = false; syncAgain = false; SYNCST.busy = false; SYNCST.msg = ""; SYNCST.err = false;
+    renderSyncModal();
+    if (location.hash === "#/mine") renderMine();
+    toast("已退出云同步");
+  };
+  window.syncToggleAuto = function(){
+    SYNCCFG.auto = !SYNCCFG.auto; saveSyncCfg();
+    renderSyncModal();
+    if (SYNCCFG.auto) syncTouch(400);
+    else if (syncTimer){ clearTimeout(syncTimer); syncTimer = null; syncDue = 0; }
+    toast(SYNCCFG.auto ? "已开启自动同步" : "已关闭自动同步");
+  };
+
   /* ---------------- 启动 ---------------- */
   (function(){
     var inp = $("nameIn");
@@ -3736,6 +4106,9 @@
   initAmAudioOnce();
   if (!location.hash) location.hash = "#/video";
   route();
+  if (SYNCCFG.token && SYNCCFG.auto){
+    setTimeout(function(){ syncNow({ silent:true }); }, 1500);
+  }
 })();
 </script>
 </body>
