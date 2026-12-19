@@ -432,6 +432,30 @@
   .tagchip{font-size:13px;line-height:1.2;padding:9px 14px;border-radius:999px;background:rgba(143,183,255,.12);
     border:1px solid rgba(143,183,255,.28);color:#bfd6ff;white-space:nowrap}
   .tagchip:active{transform:scale(.95);background:rgba(143,183,255,.22)}
+  /* 收藏集 / 播放歌单 */
+  .colrow{display:flex;flex-wrap:wrap;gap:8px;padding:4px 0 10px}
+  .colchip{font-size:12.5px;line-height:1.2;padding:8px 12px;border-radius:999px;background:rgba(190,205,255,.08);
+    border:1px solid transparent;color:#c9d3f0;display:inline-flex;align-items:center;gap:6px}
+  .colchip.on{color:#1b1505;background:linear-gradient(120deg,#ffe2a3,#ffc46b);border-color:rgba(255,210,125,.6);font-weight:700}
+  .colchip .n{font-size:10.5px;opacity:.72}
+  .colchip.add{color:#a9c6ff;border:1px dashed rgba(143,183,255,.45);background:rgba(120,160,255,.07)}
+  .colchip:active{transform:scale(.96)}
+  .colbar{display:flex;align-items:center;gap:8px;margin:2px 0 8px;flex-wrap:wrap}
+  .colbar .nm{font-size:14px;font-weight:700;color:#ffe9bd;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .colbar .btn{padding:6px 12px;font-size:11.5px}
+  .fmv{position:absolute;right:6px;top:6px;z-index:3;width:26px;height:26px;border-radius:50%;border:0;
+    background:rgba(4,8,18,.72);color:#fff;font-size:13px;line-height:1;padding:0}
+  .fmv:active{transform:scale(.9)}
+  .namein{width:100%;height:42px;border-radius:12px;border:1px solid var(--line2);background:rgba(8,12,24,.6);
+    color:var(--text);padding:0 12px;font-size:13.5px;outline:0;margin-top:10px;box-sizing:border-box}
+  .pickrow{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+  .pickchip{font-size:12.5px;padding:9px 13px;border-radius:12px;background:rgba(190,205,255,.08);
+    color:#dfe6ff;border:1px solid transparent}
+  .pickchip.on{border-color:rgba(255,210,125,.6);color:#ffe9bd;background:rgba(255,210,125,.14);font-weight:700}
+  .pickchip.add{color:#a9c6ff;border:1px dashed rgba(143,183,255,.45)}
+  .k-plus{flex:0 0 auto;color:#8fb7ff;font-size:15px;padding:4px 6px;line-height:1;background:none;border:0}
+  .k-plus:active{transform:scale(.9)}
+  .hidx{display:inline-block;min-width:18px;font-size:11px;color:var(--dim2);font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -479,6 +503,33 @@
     <div class="mact">
       <button class="btn" onclick="hideUpdate()">稍后</button>
       <button class="btn primary" id="updBtn" onclick="doUpdate()">下载更新</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="favPickModal">
+  <div class="mcard">
+    <h3 id="favPickT">收藏到收藏集</h3>
+    <div id="favPickBody"></div>
+    <div class="mact"><button class="btn" onclick="favPickClose()">关闭</button></div>
+  </div>
+</div>
+
+<div class="modal" id="plPickModal">
+  <div class="mcard">
+    <h3 id="plPickName">加入歌单</h3>
+    <div id="plPickBody"></div>
+    <div class="mact"><button class="btn" onclick="plPickClose()">关闭</button></div>
+  </div>
+</div>
+
+<div class="modal" id="nameModal">
+  <div class="mcard">
+    <h3 id="nameT">新建收藏集</h3>
+    <input class="namein" id="nameIn" type="text" maxlength="24" autocomplete="off" placeholder="名字（最多 24 字）">
+    <div class="mact">
+      <button class="btn" onclick="closeNameModal()">取消</button>
+      <button class="btn primary" onclick="nameOk()">确定</button>
     </div>
   </div>
 </div>
@@ -550,11 +601,17 @@
                err:"", ran:false, searchOpen:false, sortOpen:false, view:"grid" };
   var AW   = { id:null, data:null, tracks:[], tree:[], loading:false, err:"", challenge:false, open:{}, active:"" };
   var AC   = { id:null, name:"", items:[], page:1, loading:false, done:false, err:"", total:0, ran:false, pending:0 };
-  var AP   = { audio:null, list:[], idx:0, playing:false, workId:null, workTitle:"", cover:"", seekDrag:false };
+  var AP   = { audio:null, list:[], idx:0, playing:false, workId:null, workTitle:"", cover:"", seekDrag:false, fromPl:false };
   var AM_OC = {};   // 原版社团缓存：workId / 原版 id -> {id,name}
   var FAV  = kv("fav", []);
+  var FCOL = kv("fcol", []);      // 收藏集 [{id,name,ts}]
+  var FAVVIEW = { col:"all" };    // 收藏页当前筛选：all / ""（未分类）/ 收藏集 id
+  var PLS  = kv("pls", []);       // 播放歌单 [{id,name,ts,items:[...]}]
+  var PLUI = { id:"" };           // 歌单页当前选中
+  var PLPLAY = { pid:null, idx:-1, active:false, seq:0 };
   var HIS  = kv("his", []);
   var SET  = kv("set", { autoplay:true });
+  if (SET.hisOpen == null) SET.hisOpen = false;
   if (!SET.tagMode) SET.tagMode = "single";
   var prevHash = "";
   var TAB = "video";
@@ -771,7 +828,7 @@
     if (s === "hm" || s === "iw") {
       if (/^#\/video\/watch\//.test(h)) { retryWatch(); return; }
       if (h.indexOf("#/video/search") === 0) { renderSearch(); if (SE[SRC].ran) loadSearch(true); return; }
-      if (h === "#/fav" || h === "#/mine") { route(); return; }
+      if (h === "#/fav" || h === "#/mine" || h === "#/pl") { route(); return; }
       TAB = "video"; bodyMode(""); setTab("video"); renderHome(); loadHome(true);
       return;
     }
@@ -847,6 +904,7 @@
     }
     if (h === "#/fav"){ TAB = "fav"; bodyMode(""); setTab("fav"); renderFav(); window.scrollTo(0, 0); return; }
     if (h === "#/mine"){ TAB = "mine"; bodyMode(""); setTab("mine"); renderMine(); window.scrollTo(0, 0); return; }
+    if (h === "#/pl"){ renderPl(); return; }
 
     // 默认：视频板块
     TAB = "video"; bodyMode(""); setTab("video");
@@ -891,7 +949,7 @@
     }
     return { rate:rate, views:views, extra:extra };
   }
-  function cardHtml(it){
+  function cardHtml(it, opts){
     if (!it || !it.id) return "";
     var st = parseStats(it);
     var s = srcOf(it);
@@ -915,15 +973,16 @@
       + (it.cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(it.cover) + '">' : "")
       + left
       + (it.dur ? '<span class="dur">' + esc(it.dur) + '</span>' : "")
+      + (opts && opts.favPicker ? '<button class="fmv" onclick="event.stopPropagation();favPickOpen(\'' + s + '\',\'' + jsArg(it.id) + '\')">⋯</button>' : "")
       + '</div>'
       + '<div class="vtitle">' + tagifyText(title, s) + '</div>'
       + '<div class="vmeta">' + meta + '</div>'
       + tagHtml
       + '</div>';
   }
-  function gridHtml(items){
+  function gridHtml(items, opts){
     var h = "";
-    for (var i = 0; i < items.length; i++) h += cardHtml(items[i]);
+    for (var i = 0; i < items.length; i++) h += cardHtml(items[i], opts);
     return '<div class="grid">' + h + '</div>';
   }
   function chipRow(arr, cur, fnName){
@@ -1304,7 +1363,7 @@
     }
     if (chs.length) h += '<button class="cm-start" onclick="openReader(\'' + esc(chs[0].id) + '\')">▶ 开始阅读（' + chs.length + ' 话）</button>';
     h += '<div class="dact">'
-      + '<button class="btn' + (isFav("jm", CA.id) ? " favon" : "") + '" id="favBtn" onclick="toggleFavCurrent()">' + (isFav("jm", CA.id) ? "♥ 已收藏" : "♡ 收藏") + '</button>'
+      + '<button class="btn' + (isFav("jm", CA.id) ? " favon" : "") + '" id="favBtn" onclick="favPickCurrent()">' + (isFav("jm", CA.id) ? "♥ 已收藏" : "♡ 收藏") + '</button>'
       + '<button class="btn" onclick="shareComic()">➦ 分享</button>'
       + '</div>';
     if (d.desc){ h += '<div class="desc clip" id="desc">' + tagifyText(d.desc, "jm") + '</div>'; h += '<button class="desc-more" id="descMore" onclick="toggleDesc()">展开全文 ▾</button>'; }
@@ -1484,6 +1543,7 @@
     var h = '';
     h += '<div class="k-head">'
       + '<div class="k-title">媒体库<small id="amCount"></small></div>'
+      + '<button class="k-ico" title="歌单" onclick="location.hash=\'#/pl\'">🎵</button>'
       + '<button class="k-ico" title="标签" onclick="location.hash=\'#/asmr/tags\'">🏷</button>'
       + '<button class="k-ico" title="搜索" onclick="toggleAsmrSearch()">🔍</button>'
       + '<button class="k-ico" title="排序" onclick="toggleAsmrSortPanel()">↕</button>'
@@ -1593,6 +1653,7 @@
           + '<span class="k-play">' + (on && AP.playing ? "⏸" : "▶") + '</span>'
           + '<span class="k-ti">' + esc(String(n.title || "track").replace(/\.[A-Za-z0-9]{2,5}$/, "")) + '</span>'
           + (n.duration ? '<span class="k-dur">' + fmtTime(n.duration) + '</span>' : '')
+          + '<button class="k-plus" onclick="event.stopPropagation();plPickTrack(this.getAttribute(\'data-key\'))" data-key="' + esc(key) + '">＋</button>'
           + '</div>';
       } else if (n.type === "text"){
         h += '<div class="k-textrow"><span>📄</span><span class="k-ti" style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(n.title || "") + '</span></div>';
@@ -1716,8 +1777,9 @@
       }).join("") + '</div>';
     }
     h += '<div class="dact">'
-      + '<button class="btn' + (isFav("am", it.id) ? " favon" : "") + '" id="favBtn" onclick="toggleFavCurrent()">' + (isFav("am", it.id) ? "♥ 已收藏" : "♡ 收藏") + '</button>'
+      + '<button class="btn' + (isFav("am", it.id) ? " favon" : "") + '" id="favBtn" onclick="favPickCurrent()">' + (isFav("am", it.id) ? "♥ 已收藏" : "♡ 收藏") + '</button>'
       + '<button class="btn" onclick="amPlayAll()">▶ 播放全部</button>'
+      + '<button class="btn" onclick="plPickWork()">🎵 歌单</button>'
       + '<button class="btn" onclick="shareAsmr()">➦ 分享</button>'
       + '</div>';
     h += '</div>';
@@ -1862,10 +1924,16 @@
     else a.pause();
   };
   window.amNext = function(){
+    if (AP.fromPl && PLPLAY.active){ plStep(1); return; }
     if (!AP.list.length) return;
     amPlayIndex((AP.idx + 1) % AP.list.length);
   };
   window.amPrev = function(){
+    if (AP.fromPl && PLPLAY.active){
+      var a0 = AP.audio;
+      if (a0 && a0.currentTime > 3){ try { a0.currentTime = 0; } catch(e){} return; }
+      plStep(-1); return;
+    }
     if (!AP.list.length) return;
     var a = AP.audio;
     if (a && a.currentTime > 3){ try { a.currentTime = 0; } catch(e){} return; }
@@ -1873,6 +1941,7 @@
   };
   window.amPlayAll = function(){
     if (!AW.tracks || !AW.tracks.length){ toast("还没有音轨"); return; }
+    AP.fromPl = false; PLPLAY.active = false;
     AP.list = AW.tracks.slice(); AP.workId = AW.id;
     AP.workTitle = (AW.data && AW.data.title) || "";
     AP.cover = (AW.data && (AW.data.mainCoverUrl || AW.data.thumbnailCoverUrl || AW.data.samCoverUrl)) || "";
@@ -1881,6 +1950,7 @@
   window.amPlayTrack = function(key){
     try { console.log("amPlayTrack " + key); } catch(e){}
     if (!AW.tracks || !AW.tracks.length) return;
+    AP.fromPl = false; PLPLAY.active = false;
     var idx = -1;
     for (var i = 0; i < AW.tracks.length; i++) if (AW.tracks[i].key === key){ idx = i; break; }
     if (idx < 0) return;
@@ -2144,22 +2214,438 @@
     });
   }
 
-  /* ====================================================== 收藏 */
+  /* ====================================================== 收藏 / 收藏集 */
+  function findFavItem(src, id){
+    for (var i = 0; i < FAV.length; i++) if (FAV[i].id === id && srcOf(FAV[i]) === src) return FAV[i];
+    return null;
+  }
+  function colFind(id){
+    for (var i = 0; i < FCOL.length; i++) if (FCOL[i].id === id) return FCOL[i];
+    return null;
+  }
+  function colCount(id){
+    var n = 0;
+    for (var i = 0; i < FAV.length; i++) if ((FAV[i].col || "") === id) n++;
+    return n;
+  }
+  function colNewId(){ return "c" + Date.now().toString(36) + Math.floor(Math.random() * 899 + 100); }
+  function colAdd(name){
+    name = String(name || "").trim() || ("收藏集 " + (FCOL.length + 1));
+    var c = { id: colNewId(), name: name, ts: Date.now() };
+    FCOL.push(c); saveKV("fcol", FCOL);
+    return c;
+  }
+  window.colView = function(col){ FAVVIEW.col = col; renderFav(); };
+  window.colNewOpen = function(){
+    openNameModal("新建收藏集", "", function(name){
+      var c = colAdd(name);
+      FAVVIEW.col = c.id;
+      renderFav();
+      toast("已创建收藏集「" + c.name + "」");
+    });
+  };
+  window.colRenameOpen = function(id){
+    var c = colFind(id); if (!c) return;
+    openNameModal("给收藏集改名", c.name, function(name){
+      c.name = name; saveKV("fcol", FCOL);
+      renderFav();
+      toast("已改名为「" + name + "」");
+    });
+  };
+  window.colDelete = function(id){
+    var c = colFind(id); if (!c) return;
+    FCOL = FCOL.filter(function(x){ return x.id !== id; });
+    for (var i = 0; i < FAV.length; i++) if (FAV[i].col === id) FAV[i].col = "";
+    saveKV("fcol", FCOL); saveKV("fav", FAV);
+    FAVVIEW.col = "all";
+    renderFav();
+    toast("已删除收藏集「" + c.name + "」，里面的收藏回到未分类啦");
+  };
   function renderFav(){
+    if (FAVVIEW.col !== "all" && FAVVIEW.col !== "" && !colFind(FAVVIEW.col)) FAVVIEW.col = "all";
     var h = '';
     h += '<div class="brand-row"><div><div class="brand" style="font-size:17px">收藏</div>'
-      + '<div class="brand-sub">存在本机 · ' + FAV.length + ' 部</div></div></div>';
-    if (!FAV.length) h += '<div class="empty"><div class="big">♡</div><p>还没有收藏<br>在播放页点一下「收藏」就会出现在这里</p></div>';
-    else h += gridHtml(FAV);
+      + '<div class="brand-sub">存在本机 · ' + FAV.length + ' 部 · ' + FCOL.length + ' 个收藏集</div></div></div>';
+    h += '<div class="colrow">';
+    h += '<span class="colchip' + (FAVVIEW.col === "all" ? " on" : "") + '" onclick="colView(\'all\')">全部<span class="n">' + FAV.length + '</span></span>';
+    h += '<span class="colchip' + (FAVVIEW.col === "" ? " on" : "") + '" onclick="colView(\'\')">未分类<span class="n">' + colCount("") + '</span></span>';
+    for (var ci = 0; ci < FCOL.length; ci++){
+      var c = FCOL[ci];
+      h += '<span class="colchip' + (FAVVIEW.col === c.id ? " on" : "") + '" onclick="colView(\'' + esc(c.id) + '\')">' + esc(c.name)
+        + '<span class="n">' + colCount(c.id) + '</span></span>';
+    }
+    h += '<span class="colchip add" onclick="colNewOpen()">＋ 新建收藏集</span></div>';
+    var curCol = (FAVVIEW.col !== "all" && FAVVIEW.col !== "") ? colFind(FAVVIEW.col) : null;
+    if (curCol){
+      h += '<div class="colbar"><div class="nm">' + esc(curCol.name) + ' · ' + colCount(curCol.id) + ' 部</div>'
+        + '<button class="btn" onclick="colRenameOpen(\'' + esc(curCol.id) + '\')">✎ 改名</button>'
+        + '<button class="btn" onclick="colDelete(\'' + esc(curCol.id) + '\')">✕ 删除收藏集</button></div>';
+    }
+    var list;
+    if (FAVVIEW.col === "all") list = FAV;
+    else if (FAVVIEW.col === "") list = FAV.filter(function(x){ return !x.col || !colFind(x.col); });
+    else list = FAV.filter(function(x){ return x.col === FAVVIEW.col; });
+    if (!list.length){
+      h += '<div class="empty"><div class="big">♡</div><p>'
+        + (FAV.length ? '这个收藏集还是空的<br>点收藏卡片右上角的 ⋯ 可以把收藏移进来' : '还没有收藏<br>在播放页点一下「收藏」就会出现在这里')
+        + '</p></div>';
+    } else h += gridHtml(list, { favPicker:true });
     $("main").innerHTML = h;
+  }
+
+  /* ---- 收藏时选收藏集 ---- */
+  var FPICK = null;
+  window.favPickCurrent = function(){
+    var f = null;
+    if (W.data && W.id) f = { src:W.src, id:W.id, title:W.data.title || ("" + W.id), cover:W.data.poster || "", artist:W.data.artist || "" };
+    else if (CA.data && CA.id) f = { src:"jm", id:CA.id, title:CA.data.title || ("" + CA.id), cover:CA.data.cover || "", artist:(CA.data.authors || []).join(", ") };
+    else if (AW.data && AW.id) f = { src:"am", id:AW.id, title:AW.data.title || ("" + AW.id), cover:AW.data.mainCoverUrl || AW.data.thumbnailCoverUrl || AW.data.samCoverUrl || "", artist:AW.data.name || "" };
+    if (!f) return;
+    FPICK = f;
+    renderFavPick();
+  };
+  window.favPickOpen = function(src, id){
+    var it = findFavItem(src, id);
+    if (!it) return;
+    FPICK = { src:src, id:id, title:it.title || ("" + id), cover:it.cover || "", artist:it.artist || "" };
+    renderFavPick();
+  };
+  function renderFavPick(){
+    var m = $("favPickModal"), body = $("favPickBody"), t = $("favPickT");
+    if (!m || !body || !FPICK) return;
+    var cur = findFavItem(FPICK.src, FPICK.id);
+    var curCol = cur ? (cur.col || "") : null;
+    var h = '<div class="pickrow">';
+    h += '<span class="pickchip' + (curCol === "" ? " on" : "") + '" onclick="favPickSet(\'\')">未分类</span>';
+    for (var i = 0; i < FCOL.length; i++){
+      var c = FCOL[i];
+      h += '<span class="pickchip' + (curCol === c.id ? " on" : "") + '" onclick="favPickSet(\'' + esc(c.id) + '\')">' + esc(c.name) + '</span>';
+    }
+    h += '<span class="pickchip add" onclick="favPickNew()">＋ 新建收藏集</span></div>';
+    if (cur) h += '<div style="margin-top:12px"><button class="btn" onclick="favPickRemove()">✕ 取消收藏</button></div>';
+    body.innerHTML = h;
+    if (t) t.textContent = cur ? "收藏 · 放进哪个收藏集" : "收藏到收藏集";
+    m.className = "modal show";
+  }
+  window.favPickClose = function(){ var m = $("favPickModal"); if (m) m.className = "modal"; FPICK = null; };
+  window.favPickSet = function(col){
+    if (!FPICK) return;
+    var it = findFavItem(FPICK.src, FPICK.id);
+    if (!it){
+      it = { src:FPICK.src, id:FPICK.id, title:FPICK.title, cover:FPICK.cover || "", artist:FPICK.artist || "", dur:"", stats:[], ts:Date.now(), col:"" };
+      FAV.unshift(it);
+    }
+    it.col = col || "";
+    saveKV("fav", FAV);
+    favPickClose();
+    favBtnSync();
+    if (location.hash === "#/fav") renderFav();
+    var c = col ? colFind(col) : null;
+    toast(col ? (c ? ("已收藏到「" + c.name + "」") : "已收藏") : "已收藏（未分类）");
+  };
+  window.favPickRemove = function(){
+    if (!FPICK) return;
+    var f = FPICK;
+    FAV = FAV.filter(function(x){ return !(x.id === f.id && srcOf(x) === f.src); });
+    saveKV("fav", FAV);
+    favPickClose();
+    favBtnSync();
+    if (location.hash === "#/fav") renderFav();
+    toast("已取消收藏");
+  };
+  window.favPickNew = function(){
+    if (!FPICK) return;
+    var target = FPICK;
+    openNameModal("新建收藏集", "", function(name){
+      var c = colAdd(name);
+      FPICK = target;
+      favPickSet(c.id);
+    });
+  };
+  function favBtnSync(){
+    var b = $("favBtn"); if (!b) return;
+    var on = false;
+    if (W.data && W.id) on = !!findFavItem(W.src, W.id);
+    else if (CA.data && CA.id) on = !!findFavItem("jm", CA.id);
+    else if (AW.data && AW.id) on = !!findFavItem("am", AW.id);
+    b.className = "btn" + (on ? " favon" : "");
+    b.textContent = on ? "♥ 已收藏" : "♡ 收藏";
+  }
+
+  /* ---- 通用改名 / 输入弹窗 ---- */
+  var NAME_CB = null;
+  window.openNameModal = function(title, value, cb){
+    NAME_CB = cb || null;
+    var t = $("nameT"), inp = $("nameIn"), m = $("nameModal");
+    if (!t || !inp || !m) return;
+    t.textContent = title || "请输入名称";
+    inp.value = value || "";
+    m.className = "modal show";
+    setTimeout(function(){ try { inp.focus(); } catch(e){} }, 80);
+  };
+  window.closeNameModal = function(){ var m = $("nameModal"); if (m) m.className = "modal"; NAME_CB = null; };
+  window.nameOk = function(){
+    var inp = $("nameIn");
+    var v = inp ? String(inp.value || "").trim() : "";
+    var cb = NAME_CB;
+    closeNameModal();
+    if (!v){ toast("名字不能是空的"); return; }
+    if (v.length > 24) v = v.slice(0, 24);
+    if (cb) cb(v);
+  };
+
+  /* ====================================================== 播放歌单 */
+  function plFind(id){ for (var i = 0; i < PLS.length; i++) if (PLS[i].id === id) return PLS[i]; return null; }
+  function plNewId(){ return "p" + Date.now().toString(36) + Math.floor(Math.random() * 899 + 100); }
+  function plAdd(name){
+    name = String(name || "").trim() || ("歌单 " + (PLS.length + 1));
+    var p = { id: plNewId(), name: name, ts: Date.now(), items: [] };
+    PLS.push(p); saveKV("pls", PLS);
+    return p;
+  }
+  function plEntryKey(e){
+    if (!e) return "";
+    return e.k === "v" ? ("v|" + e.src + "|" + e.id) : ("a|" + (e.workId || "") + "|" + e.key);
+  }
+  function plAddEntries(p, entries){
+    var added = 0, skip = 0, have = {};
+    for (var i = 0; i < p.items.length; i++) have[plEntryKey(p.items[i])] = 1;
+    for (var j = 0; j < (entries || []).length; j++){
+      var e = entries[j], k = plEntryKey(e);
+      if (!k || have[k]){ skip++; continue; }
+      have[k] = 1; p.items.push(e); added++;
+    }
+    if (added) saveKV("pls", PLS);
+    return { added:added, skip:skip };
+  }
+  window.plSelect = function(id){ PLUI.id = id; renderPl(); };
+  window.plNewOpen = function(){
+    openNameModal("新建歌单", "", function(name){
+      var p = plAdd(name);
+      PLUI.id = p.id;
+      renderPl();
+      toast("已创建歌单「" + p.name + "」");
+    });
+  };
+  window.plRenameOpen = function(id){
+    var p = plFind(id); if (!p) return;
+    openNameModal("给歌单改名", p.name, function(name){
+      p.name = name; saveKV("pls", PLS);
+      renderPl();
+      toast("已改名为「" + name + "」");
+    });
+  };
+  window.plDelete = function(id){
+    var p = plFind(id); if (!p) return;
+    if (PLPLAY.pid === id){
+      PLPLAY.active = false; PLPLAY.pid = null; PLPLAY.idx = -1; AP.fromPl = false;
+      if (AP.audio){ try { AP.audio.pause(); } catch(e){} }
+    }
+    PLS = PLS.filter(function(x){ return x.id !== id; });
+    saveKV("pls", PLS);
+    PLUI.id = "";
+    renderPl();
+    toast("已删除歌单「" + p.name + "」");
+  };
+  window.plRemove = function(pid, j){
+    var p = plFind(pid); if (!p) return;
+    p.items.splice(j, 1);
+    if (PLPLAY.pid === pid && PLPLAY.active){
+      if (j === PLPLAY.idx){
+        PLPLAY.active = false; AP.fromPl = false;
+        if (AP.audio){ try { AP.audio.pause(); } catch(e){} }
+      } else if (j < PLPLAY.idx) PLPLAY.idx--;
+    }
+    saveKV("pls", PLS);
+    renderPl();
+  };
+  function plCurItem(){
+    var p = plFind(PLPLAY.pid);
+    return (p && p.items[PLPLAY.idx]) || null;
+  }
+  function plPlayItem(){
+    var it = plCurItem();
+    if (!it){ PLPLAY.active = false; return; }
+    var mySeq = ++PLPLAY.seq;
+    if (it.k === "v"){
+      AP.fromPl = false;
+      if (AP.audio && !AP.audio.paused){ try { AP.audio.pause(); } catch(e){} }
+      var target = "#/video/watch/" + it.src + "/" + it.id;
+      if (location.hash === target){
+        var v = $("vid");
+        if (v && SET.autoplay){ try { v.play(); } catch(e){} }
+      } else location.hash = target;
+      return;
+    }
+    plPlayAudio(it, mySeq);
+  }
+  function plPlayAudio(it, mySeq){
+    initAmAudioOnce();
+    if (PV.v && !PV.v.paused){ try { PV.v.pause(); } catch(e){} }
+    function start(track){
+      if (mySeq !== PLPLAY.seq || !PLPLAY.active) return;
+      AP.fromPl = true;
+      AP.list = [track];
+      AP.idx = 0;
+      AP.workId = it.workId || null;
+      AP.workTitle = it.workTitle || "";
+      AP.cover = it.cover || "";
+      amPlayIndex(0);
+    }
+    var base = { key:it.key, title:it.title || "", url:it.url || "", dl:it.dl || "", dur:it.dur || 0 };
+    if (!it.workId){ start(base); return; }
+    amFetch("/api/tracks/" + encodeURIComponent(it.workId) + "?v=2", function(td){
+      if (mySeq !== PLPLAY.seq || !PLPLAY.active) return;
+      var tree = (td && !td.error) ? (Array.isArray(td) ? td : [td]) : null;
+      var trs = tree ? amFlattenTracks(tree) : [];
+      for (var i = 0; i < trs.length; i++){
+        if (trs[i].key === it.key){
+          if (trs[i].url){ base.url = trs[i].url; base.dl = trs[i].dl || base.dl; base.dur = trs[i].dur || base.dur; base.title = trs[i].title || base.title; }
+          break;
+        }
+      }
+      start(base);
+    });
+  }
+  window.plPlay = function(pid, idx){
+    var p = plFind(pid);
+    if (!p || !p.items[idx]){ toast("歌单里还没有内容"); return; }
+    PLPLAY.pid = pid; PLPLAY.idx = idx; PLPLAY.active = true;
+    plPlayItem();
+    if (location.hash === "#/pl") renderPl();
+  };
+  function plStep(d){
+    var p = plFind(PLPLAY.pid);
+    if (!p){ PLPLAY.active = false; return; }
+    var n = PLPLAY.idx + d;
+    if (n < 0) n = 0;
+    if (n >= p.items.length){
+      PLPLAY.active = false; AP.fromPl = false;
+      toast("歌单播完啦");
+      if (location.hash === "#/pl") renderPl();
+      return;
+    }
+    PLPLAY.idx = n;
+    plPlayItem();
+    if (location.hash === "#/pl") renderPl();
+  }
+
+  /* ---- 歌单选择弹窗 ---- */
+  var PPICK = null;   // { entries:[...], label:"..." }
+  window.plPickClose = function(){ var m = $("plPickModal"); if (m) m.className = "modal"; PPICK = null; };
+  function renderPlPick(){
+    var m = $("plPickModal"), body = $("plPickBody"), t = $("plPickName");
+    if (!m || !body || !PPICK) return;
+    var h = '<div class="pickrow">';
+    for (var i = 0; i < PLS.length; i++){
+      var p = PLS[i];
+      h += '<span class="pickchip" onclick="plPickSet(\'' + esc(p.id) + '\')">' + esc(p.name) + ' · ' + p.items.length + '</span>';
+    }
+    h += '<span class="pickchip add" onclick="plPickNew()">＋ 新建歌单</span></div>';
+    body.innerHTML = h;
+    if (t) t.textContent = PPICK.label || ("加入歌单 · " + PPICK.entries.length + " 条");
+    m.className = "modal show";
+  }
+  window.plPickSet = function(id){
+    var p = plFind(id); if (!p || !PPICK) return;
+    var entries = PPICK.entries;
+    var r = plAddEntries(p, entries);
+    plPickClose();
+    if (location.hash === "#/pl") renderPl();
+    if (r.added && !r.skip) toast("已加入歌单「" + p.name + "」");
+    else if (r.added && r.skip) toast("已加入「" + p.name + "」" + r.added + " 条，跳过 " + r.skip + " 条重复的");
+    else toast("已经在歌单「" + p.name + "」里啦");
+  };
+  window.plPickNew = function(){
+    if (!PPICK) return;
+    var keep = PPICK;
+    openNameModal("新建歌单", "", function(name){
+      var p = plAdd(name);
+      PPICK = keep;
+      plPickSet(p.id);
+    });
+  };
+  window.plPickVideo = function(){
+    if (!W.data || !W.id){ toast("先打开一个视频"); return; }
+    PPICK = { entries:[{ k:"v", src:W.src, id:W.id, title:W.data.title || ("" + W.id), cover:W.data.poster || "", artist:W.data.artist || "" }], label:"加入歌单 · 视频" };
+    renderPlPick();
+  };
+  function amCurCover(){
+    var d = AW.data || {};
+    var it = AM_MAP[String(d.id)] || {};
+    return d.mainCoverUrl || d.thumbnailCoverUrl || d.samCoverUrl || it.cover || "";
+  }
+  window.plPickWork = function(){
+    if (!AW.tracks || !AW.tracks.length){ toast("还没有音轨"); return; }
+    var cov = amCurCover(), wt = (AW.data && AW.data.title) || "";
+    var entries = AW.tracks.map(function(tr){
+      return { k:"a", key:tr.key, title:tr.title || "", url:tr.url || "", dl:tr.dl || "", dur:tr.dur || 0, workId:AW.id, workTitle:wt, cover:cov };
+    });
+    PPICK = { entries:entries, label:"加入歌单 · 本作品 " + entries.length + " 条音轨" };
+    renderPlPick();
+  };
+  window.plPickTrack = function(key){
+    var tr = null;
+    for (var i = 0; i < (AW.tracks || []).length; i++) if (AW.tracks[i].key === key){ tr = AW.tracks[i]; break; }
+    if (!tr) return;
+    var cov = amCurCover(), wt = (AW.data && AW.data.title) || "";
+    PPICK = { entries:[{ k:"a", key:tr.key, title:tr.title || "", url:tr.url || "", dl:tr.dl || "", dur:tr.dur || 0, workId:AW.id, workTitle:wt, cover:cov }], label:"加入歌单 · 音轨" };
+    renderPlPick();
+  };
+
+  function renderPl(){
+    TAB = "mine"; bodyMode(""); setTab("mine");
+    var h = '';
+    h += '<div class="dtop"><button class="hbtn" onclick="location.hash=\'#/mine\'">←</button>'
+      + '<div class="dt">播放歌单</div>'
+      + '<button class="hbtn" onclick="plNewOpen()">＋</button></div>';
+    if (PLUI.id && !plFind(PLUI.id)) PLUI.id = "";
+    if (!PLS.length){
+      h += '<div class="empty"><div class="big">🎵</div><p>还没有歌单<br>点右上角 ＋ 新建一个，去视频页或音声页点「🎵 歌单」把内容加进来</p></div>';
+    } else {
+      h += '<div class="colrow">';
+      for (var i = 0; i < PLS.length; i++){
+        var p = PLS[i];
+        h += '<span class="colchip' + (PLUI.id === p.id ? " on" : "") + '" onclick="plSelect(\'' + esc(p.id) + '\')">' + esc(p.name) + '<span class="n">' + p.items.length + '</span></span>';
+      }
+      h += '<span class="colchip add" onclick="plNewOpen()">＋ 新建歌单</span></div>';
+      var cur = plFind(PLUI.id);
+      if (!cur){ cur = PLS[0]; PLUI.id = cur.id; }
+      h += '<div class="colbar"><div class="nm">' + esc(cur.name) + ' · ' + cur.items.length + ' 条</div>'
+        + '<button class="btn primary" onclick="plPlay(\'' + esc(cur.id) + '\',0)">▶ 播放</button>'
+        + '<button class="btn" onclick="plRenameOpen(\'' + esc(cur.id) + '\')">✎ 改名</button>'
+        + '<button class="btn" onclick="plDelete(\'' + esc(cur.id) + '\')">✕ 删除</button></div>';
+      if (!cur.items.length){
+        h += '<div class="empty" style="padding:22px 12px"><p>空空的 · 去视频页或音声页点「🎵 歌单」加进来</p></div>';
+      } else {
+        for (var j = 0; j < cur.items.length; j++){
+          var it = cur.items[j];
+          var playing = PLPLAY.active && PLPLAY.pid === cur.id && PLPLAY.idx === j;
+          var badge = it.k === "v"
+            ? '<span class="srctag ' + ((SRC_META[it.src] || {}).cls || "") + '">' + srcName(it.src) + '</span>'
+            : '<span class="srctag am">asmr</span>';
+          var sub = it.k === "v" ? (it.artist || "") : ((it.workTitle || "") + (it.dur ? (" · " + fmtTime(it.dur)) : ""));
+          h += '<div class="hrow" onclick="plPlay(\'' + esc(cur.id) + '\',' + j + ')">'
+            + '<div class="hcover">' + (it.cover ? '<img referrerpolicy="no-referrer" src="' + esc(it.cover) + '">' : '') + '</div>'
+            + '<div class="hinfo"><div class="htitle">' + (playing ? "▶ " : "") + esc(it.title || ("#" + (it.id || it.key || ""))) + '</div>'
+            + '<div class="hmeta">' + badge + esc(sub) + '</div></div>'
+            + '<button class="hdel" onclick="event.stopPropagation();plRemove(\'' + esc(cur.id) + '\',' + j + ')">✕</button>'
+            + '</div>';
+        }
+      }
+    }
+    $("main").innerHTML = h;
+    window.scrollTo(0, 0);
   }
 
   /* ====================================================== 我的 */
   function renderMine(){
     var h = '';
     h += '<div class="brand-row"><div><div class="brand" style="font-size:17px">我的</div>'
-      + '<div class="brand-sub">历史 · 设置 · 更新</div></div></div>';
-    h += '<div class="sec-tt">观看历史<small>' + HIS.length + ' 条</small></div>';
+      + '<div class="brand-sub">歌单 · 历史 · 设置</div></div></div>';
+    h += '<div class="setrow" onclick="location.hash=\'#/pl\'">播放歌单<small>' + PLS.length + ' 个 · 自己配的视频 / 音声单</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="sec-tt" style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="toggleHis()">观看历史<small>' + HIS.length + ' 条</small><span style="margin-left:auto;color:#8b93a6;font-size:11.5px;font-weight:400">' + (SET.hisOpen ? "收起 ▴" : "展开 ▾") + '</span></div>';
+    if (SET.hisOpen){
     if (!HIS.length) h += '<div class="empty" style="padding:22px 12px"><p>还没看过什么</p></div>';
     else {
       for (var i = 0; i < HIS.length; i++){
@@ -2179,6 +2665,7 @@
       }
       h += '<div style="text-align:center;padding:4px 0 2px"><button class="btn" onclick="clearHis()">清空历史</button></div>';
     }
+    }
     h += '<div class="sec-tt">设置</div>';
     h += '<div class="setrow">自动播放<button class="sw' + (SET.autoplay ? " on" : "") + '" onclick="toggleAutoplay(this)"><i></i></button></div>';
     h += '<div class="setrow" onclick="tagModeCycle()">标签搜索模式<small>' + tagModeLabel() + '</small><span style="color:#8b93a6">›</span></div>';
@@ -2190,7 +2677,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.7 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.8 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -2198,6 +2685,9 @@
     saveKV("his", HIS); renderMine();
   };
   window.clearHis = function(){ HIS = []; saveKV("his", HIS); renderMine(); };
+  window.toggleHis = function(){
+    SET.hisOpen = !SET.hisOpen; saveKV("set", SET); renderMine();
+  };
   window.toggleAutoplay = function(el){
     SET.autoplay = !SET.autoplay; saveKV("set", SET);
     if (el) el.className = "sw" + (SET.autoplay ? " on" : "");
@@ -2215,7 +2705,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.7 · iwara / hanime1 / 18comic / asmr.one"); };
+  window.showAbout = function(){ toast("selene 2.8 · iwara / hanime1 / 18comic / asmr.one"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
@@ -2275,6 +2765,12 @@
   }
   function renderWatch(src, id){
     if (src !== "iw" && src !== "hm"){ src = "hm"; }
+    if (PLPLAY.active){
+      var p0 = plFind(PLPLAY.pid), it0 = p0 && p0.items[PLPLAY.idx];
+      if (!(it0 && it0.k === "v" && it0.src === src && String(it0.id) === String(id))){
+        PLPLAY.active = false;
+      }
+    }
     if (W.src === src && W.id === id && (W.data || W.loading || W.err)) return;
     leaveWatch();
     W.src = src; W.id = id; W.data = null; W.loading = true; W.err = ""; W.challenge = false;
@@ -2407,7 +2903,8 @@
 
     var fav = isFav(W.src, W.id);
     h += '<div class="dact">'
-      + '<button class="btn' + (fav ? " favon" : "") + '" id="favBtn" onclick="toggleFavCurrent()">' + (fav ? "♥ 已收藏" : "♡ 收藏") + '</button>'
+      + '<button class="btn' + (fav ? " favon" : "") + '" id="favBtn" onclick="favPickCurrent()">' + (fav ? "♥ 已收藏" : "♡ 收藏") + '</button>'
+      + '<button class="btn" onclick="plPickVideo()">🎵 歌单</button>'
       + '<button class="btn" onclick="dlBest()">⬇ 下载</button>'
       + '<button class="btn" onclick="shareCur()">➦ 分享</button>'
       + '<button class="btn" onclick="openOriginal()">🌐 原网页</button>'
@@ -2775,6 +3272,12 @@
       updatePlayUi(); setCtrl(true); setKeepAlive(false);
       var h = findHist(W.src, W.id);
       if (h){ h.pos = h.dur || h.pos; h.ts = Date.now(); saveKV("his", HIS); }
+      if (PLPLAY.active){
+        var pi = plCurItem();
+        if (pi && pi.k === "v" && pi.src === W.src && String(pi.id) === String(W.id)){
+          setTimeout(function(){ plStep(1); }, 500);
+        }
+      }
     };
     v.onerror = function(){
       var s = $("pspin"); if (s) s.style.display = "none";
@@ -3226,6 +3729,10 @@
   })();
 
   /* ---------------- 启动 ---------------- */
+  (function(){
+    var inp = $("nameIn");
+    if (inp) inp.addEventListener("keydown", function(e){ if (e.key === "Enter" || e.keyCode === 13) nameOk(); });
+  })();
   initAmAudioOnce();
   if (!location.hash) location.hash = "#/video";
   route();
