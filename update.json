@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "2.10",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.10/selene-2.10.apk",
-  "notes": "2.10 更新：\n· 新增网站登录同步：我的 → 网站登录，在 App 内打开 iwara / hanime1 / 18comic / asmr.one 的登录页，登录后 App 的隐藏页面和 API 请求会共用登录（Cookie + 本地令牌）\n· 修复 hanime1 看视频退出后列表自动刷新并跳回顶部的问题（记住滚动位置、不再重拉整页）"
+  "versionCode": 13,
+  "versionName": "2.11",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.11/selene-2.11.apk",
+  "notes": "2.11 更新：\n· 修复漫画板块看完退出来概率回到最上面的问题（列表/相册记住滚动位置并恢复）\n· 搜索返回会回到上个界面的记忆位置（搜索结果、首页、漫画、ASMR 都支持）\n· 漫画相册的作者标签单独一栏（✍ 作者），标签行里不再重复作者名"
 }
