@@ -1,6 +1,6 @@
 {
-  "versionCode": 13,
-  "versionName": "2.11",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.11/selene-2.11.apk",
-  "notes": "2.11 更新：\n· 修复漫画板块看完退出来概率回到最上面的问题（列表/相册记住滚动位置并恢复）\n· 搜索返回会回到上个界面的记忆位置（搜索结果、首页、漫画、ASMR 都支持）\n· 漫画相册的作者标签单独一栏（✍ 作者），标签行里不再重复作者名"
+  "versionCode": 14,
+  "versionName": "2.12",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.12/selene-2.12.apk",
+  "notes": "2.12 更新：\n· 修复视频板块看久了特别卡顿：滑到底加载下一页时只追加新卡片，不再重建整个列表\n· 列表设了上限、卡片 HTML 缓存、加载条单独更新\n· 修复音量超频用过的旧视频音频节点没断开导致的内存/卡顿累积"
 }
