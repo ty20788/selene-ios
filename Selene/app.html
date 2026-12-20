@@ -639,7 +639,7 @@
   var syncBusy = false, syncAgain = false, syncApplying = false;
   var syncTimer = null, syncDue = 0;
   var syncSeq = 0, syncPending = {};
-  var LIST_POS = {};   // 返回列表时恢复滚动位置（#/video、#/video/search）
+  var POS_MEM = {};   // 页面的滚动位置记忆：去详情/搜索等子页面前记下，返回时恢复
   var prevHash = "";
   var TAB = "video";
   var PENDING_UPD = null;
@@ -845,7 +845,9 @@
     } catch(e){}
   }
   function resetSrcState(s){
-    if (s === "iw" || s === "hm"){ LIST_POS["#/video"] = 0; LIST_POS["#/video/search"] = 0; }
+    if (s === "iw" || s === "hm"){ delete POS_MEM["#/video"]; delete POS_MEM["#/video/search"]; }
+    if (s === "jm"){ posForget("#/comic"); }
+    if (s === "am"){ posForget("#/asmr"); }
     if (L[s]) { L[s].challenge = false; L[s].ran = false; L[s].items = []; L[s].done = false; L[s].loading = false; L[s].err = ""; L[s].page = 1; }
     if (SE[s]) { SE[s].challenge = false; SE[s].ran = false; SE[s].items = []; SE[s].done = false; SE[s].loading = false; SE[s].err = ""; SE[s].page = 1; }
     if (s === "jm") {
@@ -881,6 +883,30 @@
       for (var j = 0; j < arr.length; j++) if (arr[j]) document.body.classList.add(arr[j]);
     }
   }
+  /* ---- 滚动位置记忆：从列表 / 搜索页进入详情或子页面时记下位置，返回时恢复 ---- */
+  function posForget(prefix){
+    for (var k in POS_MEM) if (k.indexOf(prefix) === 0) delete POS_MEM[k];
+  }
+  function isDeepHash(h){
+    if (!h) return false;
+    return /^#\/video\/watch\//.test(h) || /^#\/video\/search/.test(h)
+      || /^#\/comic\/album\//.test(h) || /^#\/comic\/read\//.test(h) || /^#\/comic\/tags/.test(h)
+      || /^#\/asmr\/work\//.test(h) || /^#\/asmr\/circle\//.test(h) || /^#\/asmr\/tags/.test(h);
+  }
+  function posTake(h){
+    var p = POS_MEM[h] || 0;
+    if (p) delete POS_MEM[h];
+    return p;
+  }
+  function posScroll(p, delay){
+    if (!p) return;
+    try { window.scrollTo(0, p); } catch(e){}
+    setTimeout(function(){ try { window.scrollTo(0, p); } catch(e){} }, delay || 60);
+  }
+  function posRestore(p){
+    if (p > 0) posScroll(p, 60);
+    else window.scrollTo(0, 0);
+  }
   function route(){
     var h = location.hash || "#/video";
     var oldHash = prevHash;
@@ -889,8 +915,8 @@
     if (wasWatch && !nowWatch){
       leaveWatch();
     }
-    if (!wasWatch && nowWatch && oldHash && (oldHash === "#/video" || oldHash.indexOf("#/video/search") === 0)){
-      LIST_POS[oldHash] = window.scrollY || 0;   // 进视频详情前记住列表滚到哪了
+    if (oldHash && oldHash !== h && isDeepHash(h)){
+      POS_MEM[oldHash] = window.scrollY || 0;   // 进详情 / 搜索等子页面之前，记下离开页面的滚动位置
     }
     prevHash = h;
 
@@ -914,46 +940,62 @@
       renderSearch();
       var sst = SE[SRC];
       if (sst.ran && !sst.loading && !sst.items.length && !sst.done && !sst.err && !sst.challenge) loadSearch(true);
-      var sp0 = (wasWatch && LIST_POS["#/video/search"]) ? LIST_POS["#/video/search"] : 0;
-      window.scrollTo(0, sp0);
-      if (sp0) setTimeout(function(){ try { window.scrollTo(0, sp0); } catch(e){} }, 60);
+      var sp0 = 0;
+      if (sst.items && sst.items.length) sp0 = posTake(h); else delete POS_MEM[h];
+      posRestore(sp0);
       return;
     }
     if (h.indexOf("#/comic") === 0){
-      if (h === "#/comic/tags"){ renderComicTags(); return; }
+      if (h === "#/comic/tags"){ renderComicTags(); posRestore(posTake(h)); return; }
       var ca = h.match(/^#\/comic\/album\/(\d+)/);
-      if (ca){ renderComicAlbum(ca[1]); return; }
+      if (ca){
+        renderComicAlbum(ca[1]);
+        var ap = 0;
+        if (CA.id === ca[1] && CA.data) ap = posTake(h); else delete POS_MEM[h];
+        if (ap) posScroll(ap, 80); else window.scrollTo(0, 0);
+        return;
+      }
       var cr = h.match(/^#\/comic\/read\/(\d+)/);
       if (cr){ renderReader(cr[1]); return; }
       TAB = "comic"; bodyMode("cm-mode"); setTab("comic");
       renderComic();
       if (!CM.ran){ CM.ran = true; loadComic(true); }
-      window.scrollTo(0, 0);
+      var cp = 0;
+      if (CM.items && CM.items.length) cp = posTake(h); else delete POS_MEM[h];
+      posRestore(cp);
       return;
     }
     if (h.indexOf("#/asmr") === 0){
       TAB = "asmr"; bodyMode("k-mode"); setTab("asmr");
-      if (h === "#/asmr/tags"){ renderAsmrTags(); return; }
+      if (h === "#/asmr/tags"){ renderAsmrTags(); posRestore(posTake(h)); return; }
       var aw = h.match(/^#\/asmr\/work\/(\d+)/);
       if (aw){ renderAsmrWork(aw[1]); window.scrollTo(0, 0); return; }
       var ac = h.match(/^#\/asmr\/circle\/(\d+)/);
-      if (ac){ renderAsmrCircle(ac[1]); window.scrollTo(0, 0); return; }
+      if (ac){
+        renderAsmrCircle(ac[1]);
+        var acp = 0;
+        if (AC.id === ac[1] && AC.items && AC.items.length) acp = posTake(h); else delete POS_MEM[h];
+        if (acp) posScroll(acp, 100); else window.scrollTo(0, 0);
+        return;
+      }
       renderAsmr();
       if (!AS.ran){ AS.ran = true; loadAsmr(true); }
-      window.scrollTo(0, 0);
+      var asp = 0;
+      if (AS.items && AS.items.length) asp = posTake(h); else delete POS_MEM[h];
+      posRestore(asp);
       return;
     }
-    if (h === "#/fav"){ TAB = "fav"; bodyMode(""); setTab("fav"); renderFav(); window.scrollTo(0, 0); return; }
-    if (h === "#/mine"){ TAB = "mine"; bodyMode(""); setTab("mine"); renderMine(); window.scrollTo(0, 0); return; }
-    if (h === "#/pl"){ renderPl(); return; }
+    if (h === "#/fav"){ TAB = "fav"; bodyMode(""); setTab("fav"); renderFav(); posRestore(posTake(h)); return; }
+    if (h === "#/mine"){ TAB = "mine"; bodyMode(""); setTab("mine"); renderMine(); posRestore(posTake(h)); return; }
+    if (h === "#/pl"){ renderPl(); posRestore(posTake(h)); return; }
 
     // 默认：视频板块
     TAB = "video"; bodyMode(""); setTab("video");
     renderHome();
     if (!L[SRC].ran){ L[SRC].ran = true; loadHome(true); }
-    var hp = (wasWatch && h === "#/video" && LIST_POS["#/video"] && L[SRC].items && L[SRC].items.length) ? LIST_POS["#/video"] : 0;
-    window.scrollTo(0, hp);
-    if (hp) setTimeout(function(){ try { window.scrollTo(0, hp); } catch(e){} }, 60);
+    var hp = 0;
+    if (L[SRC].items && L[SRC].items.length) hp = posTake(h); else delete POS_MEM[h];
+    posRestore(hp);
   }
   window.addEventListener("hashchange", function(){ try { route(); } catch(e){ console.log(e); } });
 
@@ -974,6 +1016,7 @@
   window.setSrc = function(s){
     if ((s !== "iw" && s !== "hm") || SRC === s) return;
     SRC = s; saveKV("src", s);
+    delete POS_MEM["#/video"]; delete POS_MEM["#/video/search"];
     if (location.hash.indexOf("#/video/search") === 0){ renderSearch(); return; }
     renderHome();
     if (!L[SRC].ran){ L[SRC].ran = true; loadHome(true); }
@@ -1387,6 +1430,10 @@
       $("main").innerHTML = h; return;
     }
     var tags = d.tags || [];
+    var authorSet = {};
+    if (d.authors && d.authors.length) for (var ai = 0; ai < d.authors.length; ai++) authorSet[String(d.authors[ai])] = 1;
+    // 18comic 的标签里会混进作者名，作者已经在上面单独一栏了，这里去掉避免重复
+    var tagList = tags.filter(function(t){ return !authorSet[String(t)]; });
     var chs = d.chapters || [];
     h += '<div class="cm-album">';
     h += '<div class="cm-album-top">'
@@ -1394,16 +1441,24 @@
       + '<div style="flex:1;min-width:0">'
       + '<div class="dtit">' + tagifyText(d.title || "", "jm") + '</div>'
       + '<div class="dmeta">' + [
-          (d.authors && d.authors.length) ? ("✍ " + esc(d.authors.join(", "))) : "",
           d.views ? ("👁 " + esc(d.views)) : "",
           d.date ? esc(d.date) : "",
           d.pages ? (esc(d.pages) + " 页") : ""
         ].filter(Boolean).join(" · ") + '</div>'
       + '</div></div>';
-    if (tags.length){
-      h += '<div class="dchips">' + tags.map(function(t){
-        return '<span class="dchip" onclick="tagSearch(\'jm\',\'' + jsArg(t) + '\')"># ' + esc(t) + '</span>';
-      }).join("") + '</div>';
+    if (d.authors && d.authors.length){
+      h += '<div class="dchips" style="margin-top:8px;align-items:center">'
+        + '<span class="dchip" style="border:1px solid rgba(255,210,125,.35);color:#ffe9bd;pointer-events:none">✍ 作者</span>'
+        + d.authors.map(function(a){
+            return '<span class="dchip" onclick="tagSearch(\'jm\',\'' + jsArg(a) + '\')">' + esc(a) + '</span>';
+          }).join("") + '</div>';
+    }
+    if (tagList.length){
+      h += '<div class="dchips" style="align-items:center">'
+        + '<span class="dchip" style="border:1px solid rgba(143,183,255,.3);color:#bfd6ff;pointer-events:none">🏷 标签</span>'
+        + tagList.map(function(t){
+            return '<span class="dchip" onclick="tagSearch(\'jm\',\'' + jsArg(t) + '\')"># ' + esc(t) + '</span>';
+          }).join("") + '</div>';
     }
     if (chs.length) h += '<button class="cm-start" onclick="openReader(\'' + esc(chs[0].id) + '\')">▶ 开始阅读（' + chs.length + ' 话）</button>';
     h += '<div class="dact">'
@@ -2729,7 +2784,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.10 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.11 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -2766,7 +2821,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.10 · iwara / hanime1 / 18comic / asmr.one"); };
+  window.showAbout = function(){ toast("selene 2.11 · iwara / hanime1 / 18comic / asmr.one"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
