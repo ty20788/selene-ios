@@ -840,6 +840,10 @@
         PV.v.src = "";
         setKeepAlive(false);
       }
+      // 离开播放页时把超频音频节点断开并清空，避免旧 video 元素被音频图一直引用
+      try { if (PV.gain) PV.gain.disconnect(); } catch(e){}
+      try { if (PV.boostSrc) PV.boostSrc.disconnect(); } catch(e){}
+      PV.gain = null; PV.boostSrc = null; PV.boost = 1; PV.boostPending = null;
       W.src = null; W.id = null; W.data = null;
       syncTouch(1500);
     } catch(e){}
@@ -1038,6 +1042,7 @@
   }
   function cardHtml(it, opts){
     if (!it || !it.id) return "";
+    if (!opts && it.__ch) return it.__ch;   // 列表重复渲染时复用卡片 HTML，别每次都重新拼串
     var st = parseStats(it);
     var s = srcOf(it);
     var title = it.title || ("#" + it.id);
@@ -1054,7 +1059,7 @@
         return '<span class="tagmini" onclick="event.stopPropagation();tagSearch(\'' + s + '\',\'' + jsArg(t) + '\')">#' + esc(t) + '</span>';
       }).join("") + '</div>';
     }
-    return '<div class="vcard" data-src="' + s + '" data-id="' + esc(it.id) + '"'
+    var out = '<div class="vcard" data-src="' + s + '" data-id="' + esc(it.id) + '"'
       + ' onclick="openWatch(this.getAttribute(\'data-src\'),this.getAttribute(\'data-id\'))">'
       + '<div class="thumb">'
       + (it.cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(it.cover) + '">' : "")
@@ -1066,6 +1071,8 @@
       + '<div class="vmeta">' + meta + '</div>'
       + tagHtml
       + '</div>';
+    if (!opts) { try { it.__ch = out; } catch(e){} }
+    return out;
   }
   function gridHtml(items, opts){
     var h = "";
@@ -1176,7 +1183,20 @@
     renderHomeFilters();
   };
 
-  function renderHomeBody(){
+  var FEED_MAX = 480;   // 单个列表最多保留这么多条，避免长时间下滑后 DOM / 图片越滚越重
+  function homeTailHtml(st){
+    if (st.loading) return '<div class="loadmore">正在加载…</div>';
+    if (st.err) return '<div class="loadmore">' + esc(st.err) + ' · <span style="color:#ffd27d" onclick="retryHomeMore()">重试</span></div>';
+    if (st.done) return '<div class="loadmore">到底啦 · 共 ' + st.items.length + ' 条</div>';
+    return '<div class="loadmore"><span class="loadbtn" onclick="loadHome(false)">加载更多</span></div>';
+  }
+  function updateHomeTail(){
+    var box = $("homeBody"); if (!box) return;
+    var t = box.querySelector(".homeTail");
+    if (t) t.innerHTML = homeTailHtml(L[SRC]);
+    else renderHomeBody();
+  }
+  function renderHomeBody(appendItems){
     var box = $("homeBody");
     if (!box) return;
     var st = L[SRC];
@@ -1186,11 +1206,19 @@
     else if (!st.items.length && st.loading) h += gridSkeleton();
     else if (!st.items.length && st.done) h += '<div class="empty"><div class="big">🍃</div><p>这里没有内容</p></div>';
     else {
+      // 加载更多：只把新加的卡片插到网格末尾（不重建已经存在的几百张卡）
+      if (appendItems && appendItems.length){
+        var grid = box.querySelector(".grid");
+        if (grid){
+          var oldTail = box.querySelector(".homeTail");
+          if (oldTail) oldTail.parentNode.removeChild(oldTail);
+          grid.insertAdjacentHTML("beforeend", appendItems.map(function(x){ return cardHtml(x); }).join(""));
+          box.insertAdjacentHTML("beforeend", '<div class="homeTail">' + homeTailHtml(st) + '</div>');
+          return;
+        }
+      }
       h += gridHtml(st.items);
-      if (st.loading) h += '<div class="loadmore">正在加载…</div>';
-      else if (st.err) h += '<div class="loadmore">' + esc(st.err) + ' · <span style="color:#ffd27d" onclick="retryHomeMore()">重试</span></div>';
-      else if (st.done) h += '<div class="loadmore">到底啦 · 共 ' + st.items.length + ' 条</div>';
-      else h += '<div class="loadmore"><span class="loadbtn" onclick="loadHome(false)">加载更多</span></div>';
+      h += '<div class="homeTail">' + homeTailHtml(st) + '</div>';
     }
     box.innerHTML = h;
   }
@@ -1235,15 +1263,18 @@
     if (st.loading) return;
     if (!reset && st.done) return;
     if (reset){ st.page = 1; st.items = []; st.done = false; st.err = ""; }
-    st.loading = true; renderHomeBody();
+    st.loading = true;
+    if (st.items.length) updateHomeTail(); else renderHomeBody();
     var page = st.page;
     iwFetch("/videos?page=" + page + "&limit=24&sort=" + encodeURIComponent(st.sort) + "&rating=" + encodeURIComponent(st.rating), function(d){
       st.loading = false;
-      if (!d || d.error){ st.err = "加载失败：" + ((d && d.error) || "网络"); renderHomeBody(); return; }
+      if (!d || d.error){ st.err = "加载失败：" + ((d && d.error) || "网络"); if (st.items.length) updateHomeTail(); else renderHomeBody(); return; }
       var arr = (d.results || []).map(iwItem);
       for (var i = 0; i < arr.length; i++) st.items.push(arr[i]);
       if (arr.length < 24) st.done = true; else st.page = page + 1;
-      st.err = ""; renderHomeBody();
+      if (st.items.length >= FEED_MAX) st.done = true;
+      st.err = "";
+      renderHomeBody((!reset && arr.length) ? arr : null);
     });
   }
 
@@ -1259,11 +1290,12 @@
     if (st.loading) return;
     if (!reset && st.done) return;
     if (reset){ st.page = 1; st.items = []; st.done = false; st.err = ""; st.challenge = false; }
-    st.loading = true; renderHomeBody();
+    st.loading = true;
+    if (st.items.length) updateHomeTail(); else renderHomeBody();
     var page = st.page;
     hmFetch(hmListPath(page), "list", function(d){
       st.loading = false;
-      if (!d || d.error){ st.err = "加载失败：" + ((d && d.error) || "网络"); renderHomeBody(); return; }
+      if (!d || d.error){ st.err = "加载失败：" + ((d && d.error) || "网络"); if (st.items.length) updateHomeTail(); else renderHomeBody(); return; }
       if (d.challenge){ st.challenge = true; renderHomeBody(); return; }
       var arr = d.items || [];
       for (var i = 0; i < arr.length; i++){
@@ -1273,7 +1305,9 @@
         arr[i].src = "hm"; st.items.push(arr[i]);
       }
       if (!arr.length) st.done = true; else st.page = page + 1;
-      st.err = ""; renderHomeBody();
+      if (st.items.length >= FEED_MAX) st.done = true;
+      st.err = "";
+      renderHomeBody((!reset && arr.length) ? arr : null);
     });
   }
 
@@ -2166,7 +2200,19 @@
     }
     return (st.q || "").trim();
   }
-  function renderSearchBody(){
+  function searchTailHtml(st){
+    if (st.loading) return '<div class="loadmore">正在加载…</div>';
+    if (st.err) return '<div class="loadmore">' + esc(st.err) + ' · <span style="color:#ffd27d" onclick="loadSearch(false)">重试</span></div>';
+    if (st.done) return '<div class="loadmore">到底啦 · 共 ' + st.items.length + ' 条</div>';
+    return '<div class="loadmore"><span class="loadbtn" onclick="loadSearch(false)">加载更多</span></div>';
+  }
+  function updateSearchTail(){
+    var box = $("searchBody"); if (!box) return;
+    var t = box.querySelector(".searchTail");
+    if (t) t.innerHTML = searchTailHtml(SE[SRC]);
+    else renderSearchBody();
+  }
+  function renderSearchBody(appendItems){
     var box = $("searchBody");
     if (!box) return;
     var st = SE[SRC];
@@ -2184,11 +2230,18 @@
     } else if (!st.items.length && !st.loading){
       h += '<div class="empty"><div class="big">🔍</div><p>输入关键词搜一搜</p></div>';
     } else {
+      if (appendItems && appendItems.length){
+        var grid = box.querySelector(".grid");
+        if (grid){
+          var oldTail = box.querySelector(".searchTail");
+          if (oldTail) oldTail.parentNode.removeChild(oldTail);
+          grid.insertAdjacentHTML("beforeend", appendItems.map(function(x){ return cardHtml(x); }).join(""));
+          box.insertAdjacentHTML("beforeend", '<div class="searchTail">' + searchTailHtml(st) + '</div>');
+          return;
+        }
+      }
       h += gridHtml(st.items);
-      if (st.loading) h += '<div class="loadmore">正在加载…</div>';
-      else if (st.err) h += '<div class="loadmore">' + esc(st.err) + ' · <span style="color:#ffd27d" onclick="loadSearch(false)">重试</span></div>';
-      else if (st.done) h += '<div class="loadmore">到底啦 · 共 ' + st.items.length + ' 条</div>';
-      else h += '<div class="loadmore"><span class="loadbtn" onclick="loadSearch(false)">加载更多</span></div>';
+      h += '<div class="searchTail">' + searchTailHtml(st) + '</div>';
     }
     box.innerHTML = h;
   }
@@ -2235,7 +2288,7 @@
     if (!reset && st.done) return;
     if (reset){ st.page = 1; st.items = []; st.done = false; st.err = ""; st.challenge = false; }
     st.loading = true;
-    renderSearchBody();
+    if (st.items.length) updateSearchTail(); else renderSearchBody();
     var page = st.page;
     var tags = st.tags || [];
     var modeAny = (tags.length > 1 && SET.tagMode === "any");
@@ -2254,7 +2307,7 @@
               }
             }
             if (pendingCnt === 0){
-              st.loading = false; st.items = all; st.done = true; renderSearchBody();
+              st.loading = false; st.items = all.length > FEED_MAX ? all.slice(0, FEED_MAX) : all; st.done = true; renderSearchBody();
             }
           });
         })(tags[i]);
@@ -2267,13 +2320,14 @@
     var path = searchPath(SRC, q, page, tg);
     fetchSearchPath(path, function(err, arr){
       st.loading = false;
-      if (err){ st.err = err; renderSearchBody(); return; }
+      if (err){ st.err = err; if (st.items.length) updateSearchTail(); else renderSearchBody(); return; }
       if (arr && arr.challenge){ st.challenge = true; renderSearchBody(); return; }
       for (var i = 0; i < arr.length; i++) st.items.push(arr[i]);
       if (!arr.length) st.done = true; else st.page = page + 1;
-      st.err = "";
       if (SRC === "iw" && arr.length < 24) st.done = true;
-      renderSearchBody();
+      if (st.items.length >= FEED_MAX) st.done = true;
+      st.err = "";
+      renderSearchBody((!reset && arr.length) ? arr : null);
     });
     function allSeen(item){ return false; }
   }
@@ -2784,7 +2838,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.11 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.12 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -2821,7 +2875,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.11 · iwara / hanime1 / 18comic / asmr.one"); };
+  window.showAbout = function(){ toast("selene 2.12 · iwara / hanime1 / 18comic / asmr.one"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
@@ -3335,7 +3389,11 @@
     PV.v = v;
     PV.srcs = sortedSources(d.sources);
     PV.idx = 0; PV.speed = 1; PV.lastSave = 0; PV.dragging = false;
-    PV.boost = 1; PV.gain = null;
+    // 上一个视频留下的 WebAudio 节点要断开，不然会一直挂在音频图上（旧 video 也释放不掉），看久了越来越卡
+    try { if (PV.boostSrc) PV.boostSrc.disconnect(); } catch(e){}
+    try { if (PV.gain) PV.gain.disconnect(); } catch(e){}
+    PV.boostSrc = null; PV.gain = null; PV.boostPending = null;
+    PV.boost = 1;
     v.__inactive = false;
     v.defaultPlaybackRate = 1; v.playbackRate = 1;
     v.preload = "metadata";
@@ -3375,7 +3433,7 @@
     };
     v.ontimeupdate = function(){
       if (v.__inactive) return;
-      updateTimeUi(); updateSubs();
+      updateTimeUi(); if (SUB.cues.length) updateSubs();
       var now = Date.now();
       if (now - PV.lastSave > 4000){ PV.lastSave = now; saveProgress(false); }
     };
@@ -3517,6 +3575,7 @@
         PV.gain = PV.actx.createGain();
         src.connect(PV.gain);
         PV.gain.connect(PV.actx.destination);
+        PV.boostSrc = src;
       }
       if (PV.actx.state === "suspended" && PV.actx.resume) PV.actx.resume();
       return true;
