@@ -627,7 +627,8 @@
   /* ---- ASMR 板块（kikoeru 风 · 独立状态） ---- */
   var AS   = { q:"", sort:"release", sub:"0", page:1, pageSize:30, items:[], loading:false, done:false,
                err:"", ran:false, searchOpen:false, sortOpen:false, view:"grid",
-               auxItems:[], auxBusy:false, auxDone:false, auxNote:"", auxGen:0, lastPage:1 };
+               auxItems:[], auxBusy:false, auxDone:false, auxNote:"", auxGen:0, lastPage:1,
+               auxPage:0, auxQueued:0, auxMore:false };
   var AW   = { id:null, data:null, tracks:[], tree:[], loading:false, err:"", challenge:false, open:{}, active:"" };
   var AC   = { id:null, name:"", items:[], page:1, loading:false, done:false, err:"", total:0, ran:false, pending:0 };
   var AP   = { audio:null, list:[], idx:0, playing:false, workId:null, workTitle:"", cover:"", seekDrag:false, fromPl:false };
@@ -1762,10 +1763,19 @@
     if (q) q.addEventListener("keydown", function(e){ if (e.key === "Enter" || e.keyCode === 13) doAsmrSearch(); });
     renderAsmrBody();
   }
+  var AUX_RENDER_T = 0;
+  function auxRenderSoon(){
+    if (AUX_RENDER_T) return;
+    AUX_RENDER_T = setTimeout(function(){
+      AUX_RENDER_T = 0;
+      renderAsmrBody();
+    }, 120);
+  }
   function renderAsmrBody(){
     var box = $("asmrBody");
     if (!box) return;
-    var prim = AS.items || [], auxs = AS.auxItems || [];
+    var prim = AS.items || [];
+    var auxs = (SET.asmrAux === false) ? [] : (AS.auxItems || []);
     var all = prim.concat(auxs);
     if (AS.sort === "release"){
       // 主页按时间排：补进来的作品也按发布日期插进同一列表（同一天保持原顺序）
@@ -1781,18 +1791,19 @@
     var h = "";
     if (AS.err && !all.length) h += errBox(AS.err, "retryAsmr", "am");
     else if (!all.length && AS.loading) h += '<div class="loadmore">正在要作品列表…</div>';
-    else if (!all.length && AS.done) h += '<div class="empty"><div class="big">🎧</div><p>没有作品</p></div>';
+    else if (!all.length && AS.done && !AS.auxMore) h += '<div class="empty"><div class="big">🎧</div><p>没有作品</p></div>';
     else {
       h += AS.view === "list" ? amListHtml(all) : ('<div class="k-grid">' + all.map(amCardHtml).join("") + '</div>');
-      if (AS.auxBusy) h += '<div class="loadmore">辅助站补全 / 补介绍中…</div>';
+      if (AS.auxBusy) h += '<div class="loadmore">辅助站加载中…</div>';
       else if (AS.loading) h += '<div class="loadmore">正在加载…</div>';
-      else if (AS.err && AS.items.length) h += '<div class="loadmore">' + esc(AS.err) + ' · <span style="color:#ffd27d" onclick="loadAsmr(false)">重试</span></div>';
+      else if (AS.err) h += '<div class="loadmore">' + esc(AS.err) + ' · <span style="color:#ffd27d" onclick="loadAsmr(false)">重试</span></div>';
+      else if (!AS.done) h += '<div class="loadmore"><span class="loadbtn" onclick="loadAsmr(false)">加载更多</span></div>';
+      else if (AS.auxMore) h += '<div class="loadmore"><span class="loadbtn" onclick="loadAsmr(false)">加载更多辅助站</span></div>';
       else if (AS.done) h += '<div class="loadmore">到底啦 · 共 ' + all.length + ' 部' + (auxs.length ? ('（含辅助站 ' + auxs.length + '）') : '') + '</div>';
-      else h += '<div class="loadmore"><span class="loadbtn" onclick="loadAsmr(false)">加载更多</span></div>';
       if (!AS.auxBusy && AS.auxNote && AS.items.length) h += '<div class="loadmore" style="padding-top:0;color:#6f7c99">' + esc(AS.auxNote) + '</div>';
     }
     box.innerHTML = h;
-    var c = $("amCount"); if (c) c.textContent = all.length ? (" " + all.length + (AS.done ? "" : "+")) : "";
+    var c = $("amCount"); if (c) c.textContent = all.length ? (" " + all.length + ((AS.done && !AS.auxMore) ? "" : "+")) : "";
     amKickResolve(all);
   }
   window.toggleAsmrSearch = function(){ AS.searchOpen = !AS.searchOpen; renderAsmr(); var q = $("amq"); if (q && AS.searchOpen) q.focus(); };
@@ -1834,19 +1845,51 @@
     return "/api/works?page=" + page + "&pageSize=" + AS.pageSize + "&order=" + encodeURIComponent(AS.sort)
       + "&sort=desc&subtitle=" + encodeURIComponent(AS.sub);
   }
+  function asmrHomeScope(){ return !String(AS.q || "").trim(); }
+  function auxRequestNext(){
+    if (SET.asmrAux === false) return;
+    if (AS.auxBusy){ AS.auxQueued = (AS.auxQueued || 0) + 1; return; }
+    AS.auxPage = (AS.auxPage || 0) + 1;
+    auxFill(AS.auxPage);
+  }
+  function auxAfterPage(gen){
+    if (gen !== AS.auxGen) return;
+    if (AS.auxQueued > 0 && SET.asmrAux !== false){
+      AS.auxQueued--;
+      AS.auxPage = (AS.auxPage || 0) + 1;
+      auxFill(AS.auxPage);
+    }
+  }
   function loadAsmr(reset){
     var st = AS;
     if (st.loading) return;
-    if (!reset && st.done) return;
+    if (!reset && st.done){
+      // asmr.one 到底之后，加载更多只继续拉辅助站的下一页
+      if (SET.asmrAux !== false && st.auxMore && !st.auxBusy) auxRequestNext();
+      return;
+    }
     if (reset){
       st.page = 1; st.items = []; st.done = false; st.err = "";
-      st.auxGen++; st.auxItems = []; st.auxBusy = false; st.auxDone = false; st.auxNote = "";
+      st.auxGen++; st.auxBusy = false; st.auxDone = false; st.auxNote = "";
+      st.auxPage = 0; st.auxQueued = 0; st.auxMore = false;
+      AUX_SITE_DONE = {}; AUX_SITE_SIG = {};
+      if (asmrHomeScope()){
+        auxPoolLoad();
+        st.auxItems = AUX_POOL;
+      } else {
+        st.auxItems = [];
+      }
     }
     st.loading = true; renderAsmrBody();
     var page = st.page;
     amFetch(asmrPath(page, st.q), function(d){
       st.loading = false;
-      if (!d || d.error){ st.err = "加载失败：" + ((d && d.error) || "网络"); renderAsmrBody(); return; }
+      if (!d || d.error){
+        st.err = "加载失败：" + ((d && d.error) || "网络");
+        renderAsmrBody();
+        auxRequestNext();
+        return;
+      }
       var works = d.works || [];
       for (var i = 0; i < works.length; i++){ var it = amWorkItem(works[i]); amRemember(it); st.items.push(it); }
       st.items = st.items.filter(function(x, i, a){ for (var j = 0; j < i; j++) if (a[j].id === x.id) return false; return true; });
@@ -1854,10 +1897,19 @@
       st.lastPage = page;
       if (!works.length || (pag.totalCount != null && pag.currentPage * pag.pageSize >= pag.totalCount)) st.done = true;
       else st.page = page + 1;
-      st.err = ""; renderAsmrBody();
-      auxFill(page);
+      st.err = "";
+      auxPoolReconcileFromItems();
+      renderAsmrBody();
+      auxRequestNext();
     });
+    if (reset && asmrHomeScope()){
+      auxPoolRevalidate(st.auxGen);
+      for (var pi = 0; pi < AUX_POOL.length; pi++){
+        if (AUX_POOL[pi] && !AUX_POOL[pi]._enriched) auxEnrichQueue(AUX_POOL[pi], st.auxGen);
+      }
+    }
   }
+  window.loadAsmr = loadAsmr;
 
   /* ---- ASMR 作品页 ---- */
   function amTreeHtml(nodes, depth){
@@ -3155,13 +3207,13 @@
     if (r) return r;
     return auxRj(it.title || "");
   }
-  function auxHasOnOne(rj, cb){
+  function auxHasOnOne(rj, cb, force){
     rj = String(rj || "").toUpperCase();
     if (!rj){ cb(true); return; }
-    if (Object.prototype.hasOwnProperty.call(AUX_HAS, rj)){ cb(AUX_HAS[rj]); return; }
-    if (!NA || !NA.amLoad){ cb(true); return; }
+    if (!force && Object.prototype.hasOwnProperty.call(AUX_HAS, rj)){ cb(AUX_HAS[rj]); return; }
+    if (!NA || !NA.amLoad){ cb(null); return; }
     amFetch("/api/search/" + encodeURIComponent(rj) + "?page=1&pageSize=5&order=release&sort=desc&includeTranslationWorks=true", function(d){
-      if (!d || d.error){ cb(true); return; }   // asmr.one 查不了时宁可不补，也不重复
+      if (!d || d.error){ delete AUX_HAS[rj]; cb(null); return; }   // 查不了时不隐藏辅助站作品，等下次再核对
       var has = false, ws = d.works || [];
       for (var i = 0; i < ws.length && !has; i++){
         var w = ws[i] || {};
@@ -3172,11 +3224,148 @@
       cb(has);
     });
   }
+  /* ---- 辅助站作品池：主页上一直留着，只有 asmr.one 有了才拿掉 ---- */
+  var AUX_POOL = [], AUX_POOL_LOADED = false, AUX_POOL_SAVE_T = 0;
+  var AUX_SITE_DONE = {}, AUX_SITE_SIG = {};
+  var AUX_ENRICH_Q = [], AUX_ENRICH_RUN = 0;
+  var AUX_FIRST_REVAL = true;
+
+  function isAuxPoolItem(it){ return AUX_POOL.indexOf(it) >= 0; }
+  function auxPoolLoad(){
+    if (AUX_POOL_LOADED) return;
+    AUX_POOL_LOADED = true;
+    var arr = [];
+    try { arr = kv("auxPool", []); } catch(e){ arr = []; }
+    if (!Array.isArray(arr)) return;
+    var seen = {};
+    for (var i = 0; i < arr.length; i++){
+      var r = arr[i]; if (!r) continue;
+      var site = r.aux || r.site;
+      var rj = auxRj(r.rj || "");
+      if (!site || !rj || !AUX_BY[site] || seen[rj]) continue;
+      seen[rj] = 1;
+      var it = auxItem(site, rj, r.title || rj, r.cover || "", {
+        url: r.auxUrl || "", desc: (typeof r.desc === "string") ? r.desc : "",
+        circle: r.circle || "", tags: (r.tags || []).slice(0, 12), cv: (r.cv || []).slice(0, 8),
+        release: r.release || "", hasSub: !!r.hasSub
+      });
+      it._enriched = !!r._enriched;
+      it._chkAt = +r._chkAt || 0;
+      it._poolTs = +r._poolTs || 0;
+      if (r.auxPath) it.auxPath = r.auxPath;
+      if (r.auxSingle) it.auxSingle = true;
+      if (r.auxSign) it.auxSign = r.auxSign;
+      AUX_POOL.push(it);
+    }
+  }
+  function auxPoolSave(){
+    if (!AUX_POOL_LOADED) return;
+    var out = [];
+    for (var i = 0; i < AUX_POOL.length; i++){
+      var it = AUX_POOL[i]; if (!it) continue;
+      out.push({
+        aux: it.aux, rj: it.rj, title: it.title, cover: it.cover,
+        circle: it.circleName || "", tags: (it.tags || []).slice(0, 12), cv: (it.cv || []).slice(0, 8),
+        desc: String(it.desc || "").slice(0, 800), release: it.release || "", hasSub: !!it.hasSub,
+        auxUrl: it.auxUrl || "", auxPath: it.auxPath || "", auxSingle: !!it.auxSingle, auxSign: it.auxSign || "",
+        _enriched: !!it._enriched, _chkAt: it._chkAt || 0, _poolTs: it._poolTs || Date.now()
+      });
+    }
+    saveKV("auxPool", out);
+  }
+  function auxPoolDirty(delay){
+    if (!AUX_POOL_LOADED) return;
+    if (AUX_POOL_SAVE_T) clearTimeout(AUX_POOL_SAVE_T);
+    AUX_POOL_SAVE_T = setTimeout(function(){ AUX_POOL_SAVE_T = 0; auxPoolSave(); }, typeof delay === "number" ? delay : 350);
+  }
+  function auxRemoveItemByRj(rj){
+    rj = String(rj || "").toUpperCase();
+    var changed = false;
+    for (var i = AUX_POOL.length - 1; i >= 0; i--){
+      if (AUX_POOL[i] && String(AUX_POOL[i].rj || "").toUpperCase() === rj){ AUX_POOL.splice(i, 1); changed = true; }
+    }
+    if (AS.auxItems && AS.auxItems !== AUX_POOL){
+      for (var j = AS.auxItems.length - 1; j >= 0; j--){
+        if (AS.auxItems[j] && String(AS.auxItems[j].rj || "").toUpperCase() === rj){ AS.auxItems.splice(j, 1); changed = true; }
+      }
+    }
+    if (changed){ auxPoolDirty(); auxRenderSoon(); }
+  }
+  function auxPoolReconcileFromItems(){
+    var set = {};
+    for (var i = 0; i < AS.items.length; i++){
+      var r = asmrItemRj(AS.items[i]);
+      if (r){ set[r] = 1; AUX_HAS[r] = true; }
+    }
+    if (!Object.keys(set).length) return;
+    var changed = false;
+    for (var p = AUX_POOL.length - 1; p >= 0; p--){
+      if (set[String(AUX_POOL[p].rj || "").toUpperCase()]){ AUX_POOL.splice(p, 1); changed = true; }
+    }
+    if (AS.auxItems && AS.auxItems !== AUX_POOL){
+      for (var a = AS.auxItems.length - 1; a >= 0; a--){
+        if (AS.auxItems[a] && set[String(AS.auxItems[a].rj || "").toUpperCase()]){ AS.auxItems.splice(a, 1); changed = true; }
+      }
+    }
+    if (changed){ auxPoolDirty(); auxRenderSoon(); }
+  }
+  function auxPoolRevalidate(gen){
+    if (SET.asmrAux === false) return;
+    auxPoolLoad();
+    var force = AUX_FIRST_REVAL;
+    AUX_FIRST_REVAL = false;
+    var now = Date.now(), TTL = 5 * 60 * 1000;
+    var list = [];
+    for (var i = 0; i < AUX_POOL.length; i++){
+      var it = AUX_POOL[i];
+      if (!it || it._rvq) continue;
+      if (!force && it._chkAt && (now - it._chkAt) < TTL) continue;
+      list.push(it);
+    }
+    if (!list.length) return;
+    list.sort(function(a, b){ return (a._chkAt || 0) - (b._chkAt || 0); });
+    if (list.length > 200) list = list.slice(0, 200);
+    var idx = 0, active = 0;
+    function pump(){
+      while (active < 2 && idx < list.length){
+        var it = list[idx++];
+        it._rvq = true; active++;
+        (function(it){
+          auxHasOnOne(it.rj, function(has){
+            active--;
+            it._rvq = false;
+            if (has === true){
+              auxRemoveItemByRj(it.rj);
+            } else if (has === false){
+              it._chkAt = Date.now();
+              auxPoolDirty();
+            }
+            if (active === 0 && idx >= list.length){
+              auxPoolDirty();
+              if (gen === AS.auxGen && asmrHomeScope()) auxRenderSoon();
+            } else pump();
+          }, true);
+        })(it);
+      }
+    }
+    pump();
+  }
   function auxFill(page){
-    if (SET.asmrAux === false){ AS.auxBusy = false; AS.auxDone = true; return; }
+    if (SET.asmrAux === false){ AS.auxBusy = false; AS.auxDone = true; AS.auxMore = false; return; }
     var gen = AS.auxGen;
     var q = String(AS.q || "").trim();
-    var pools = [], finished = false, pending = AUX_LIST.length, timer = null;
+    var pools = [], finished = false, pending = 0, timer = null, anyItems = false;
+    var active = [];
+    for (var s0 = 0; s0 < AUX_LIST.length; s0++){
+      var site0 = AUX_LIST[s0];
+      if (!AUX_SITE_DONE[site0.k]) active.push(site0);
+    }
+    if (!active.length){
+      AS.auxBusy = false; AS.auxDone = true; AS.auxMore = false; AS.auxQueued = 0;
+      auxRenderSoon();
+      return;
+    }
+    pending = active.length;
     AS.auxBusy = true; AS.auxNote = "";
     renderAsmrBody();
     function finish(){
@@ -3184,9 +3373,9 @@
       finished = true;
       if (timer) clearTimeout(timer);
       if (gen !== AS.auxGen) return;
-      auxMerge(pools, gen);
+      auxMerge(pools, gen, anyItems);
     }
-    for (var i = 0; i < AUX_LIST.length; i++){
+    for (var i = 0; i < active.length; i++){
       (function(site, idx){
         pools[idx] = [];
         var fn = AUX_ADAPTERS[site.k] && AUX_ADAPTERS[site.k].list;
@@ -3196,13 +3385,24 @@
           fn(q, page, function(items){
             if (called) return;
             called = true;
-            pools[idx] = (items && items.length) ? items : [];
+            items = (items && items.length) ? items : [];
+            pools[idx] = items;
+            if (!items.length){
+              AUX_SITE_DONE[site.k] = true;
+            } else {
+              var first = (items[0] && items[0].rj) || "";
+              var last = (items[items.length - 1] && items[items.length - 1].rj) || "";
+              var sig = first + "|" + last + "|" + items.length;
+              if (AUX_SITE_SIG[site.k] && AUX_SITE_SIG[site.k] === sig) AUX_SITE_DONE[site.k] = true;
+              AUX_SITE_SIG[site.k] = sig;
+              if (!AUX_SITE_DONE[site.k]) anyItems = true;
+            }
             if (--pending <= 0) finish();
           });
         } catch(e){
           if (!called){ called = true; if (--pending <= 0) finish(); }
         }
-      })(AUX_LIST[i], i);
+      })(active[i], AUX_LIST.indexOf(active[i]));
     }
     timer = setTimeout(function(){ if (!finished && gen === AS.auxGen) finish(); }, 25000);
     if (pending === 0) finish();
@@ -3225,92 +3425,150 @@
       });
     });
   }
-  function auxEnrichItem(it, gen){
-    if (!it || it._enriched || it._enriching) return;
+  function auxEnrichQueue(it, gen){
+    if (!it || it._enriched || it._enriching || it._queued) return;
+    it._queued = true;
+    AUX_ENRICH_Q.push([it, gen]);
+    auxEnrichPump();
+  }
+  function auxEnrichPump(){
+    while (AUX_ENRICH_RUN < 3 && AUX_ENRICH_Q.length){
+      var job = AUX_ENRICH_Q.shift();
+      var it = job[0];
+      it._queued = false;
+      AUX_ENRICH_RUN++;
+      auxEnrichItem(it, job[1], function(){
+        AUX_ENRICH_RUN--;
+        auxEnrichPump();
+      });
+    }
+  }
+  function auxEnrichItem(it, gen, done){
+    function fin(){ if (done){ var f = done; done = null; f(); } }
+    if (!it || it._enriched || it._enriching){ fin(); return; }
     if (it.aux === "moon"){
       it._enriching = true;
       auxMoonGetDesc(it, function(txt){
         it._enriching = false;
-        if (!txt) return;
-        it._enriched = true;
-        it.desc = txt;
-        if (gen !== AS.auxGen) return;
-        if (AS.auxItems.indexOf(it) < 0) return;
-        renderAsmrBody();
+        if (txt){
+          it._enriched = true;
+          it.desc = txt;
+          if (isAuxPoolItem(it)) auxPoolDirty();
+          if (gen === AS.auxGen && AS.auxItems.indexOf(it) >= 0) auxRenderSoon();
+        }
+        fin();
       });
       return;
     }
     var ad = AUX_ADAPTERS[it.aux];
-    if (!ad || !ad.detail) return;
+    if (!ad || !ad.detail){ fin(); return; }
     it._enriching = true;
     try {
       ad.detail(it, function(d){
         it._enriching = false;
-        if (!d) return;
-        it._enriched = true;
-        if (d.desc) it.desc = auxCleanDesc(d.desc);
-        if (d.release && !it.release) it.release = auxDateToStr(d.release);
-        if (d.circle && AUX_BY[it.aux] && d.circle !== AUX_BY[it.aux].name) it.circleName = d.circle;
-        if (d.tags && d.tags.length){
-          var tl = (it.tags || []).slice();
-          for (var k = 0; k < d.tags.length && tl.length < 16; k++){
-            var tn = auxCleanText(d.tags[k]);
-            if (tn && tl.indexOf(tn) < 0) tl.push(tn);
+        if (d){
+          it._enriched = true;
+          if (d.desc) it.desc = auxCleanDesc(d.desc);
+          if (d.release && !it.release) it.release = auxDateToStr(d.release);
+          if (d.circle && AUX_BY[it.aux] && d.circle !== AUX_BY[it.aux].name) it.circleName = d.circle;
+          if (d.tags && d.tags.length){
+            var tl = (it.tags || []).slice();
+            for (var k = 0; k < d.tags.length && tl.length < 16; k++){
+              var tn = auxCleanText(d.tags[k]);
+              if (tn && tl.indexOf(tn) < 0) tl.push(tn);
+            }
+            it.tags = tl;
           }
-          it.tags = tl;
+          if (d.cv && d.cv.length && (!it.cv || !it.cv.length)) it.cv = d.cv.slice(0, 8);
+          if (d.cover && (!it.cover || !it.coverBig)){ it.cover = d.cover; it.coverBig = d.cover; }
+          if (isAuxPoolItem(it)) auxPoolDirty();
         }
-        if (d.cv && d.cv.length && (!it.cv || !it.cv.length)) it.cv = d.cv.slice(0, 8);
-        if (d.cover && (!it.cover || !it.coverBig)){ it.cover = d.cover; it.coverBig = d.cover; }
-        if (gen !== AS.auxGen) return;
-        if (AS.auxItems.indexOf(it) < 0) return;
-        renderAsmrBody();
+        if (gen === AS.auxGen && AS.auxItems.indexOf(it) >= 0) auxRenderSoon();
+        fin();
       });
-    } catch(e){ it._enriching = false; }
+    } catch(e){ it._enriching = false; fin(); }
   }
-  function auxMerge(pools, gen){
-    if (gen !== AS.auxGen) return;
-    var cand = [], seenRj = {};
-    for (var i = 0; i < AS.items.length; i++){ var r0 = asmrItemRj(AS.items[i]); if (r0){ seenRj[r0] = 1; if (!Object.prototype.hasOwnProperty.call(AUX_HAS, r0)) AUX_HAS[r0] = true; } }
-    for (var a = 0; a < AS.auxItems.length; a++){ if (AS.auxItems[a].rj) seenRj[AS.auxItems[a].rj] = 1; }
-    for (var s = 0; s < pools.length && cand.length < 18; s++){
-      var arr = pools[s] || [], take = 0;
-      for (var j = 0; j < arr.length && take < 3; j++){
+  function auxMerge(pools, gen, morePages){
+    if (gen !== AS.auxGen){ AS.auxBusy = false; return; }
+    var cand = [], seen = {};
+    for (var i = 0; i < AS.items.length; i++){
+      var r0 = asmrItemRj(AS.items[i]);
+      if (r0){ seen[r0] = 1; if (!Object.prototype.hasOwnProperty.call(AUX_HAS, r0)) AUX_HAS[r0] = true; }
+    }
+    for (var a = 0; a < AS.auxItems.length; a++){
+      var ra = AS.auxItems[a] && asmrItemRj(AS.auxItems[a]);
+      if (ra) seen[ra] = 1;
+    }
+    // 不设每站 / 总数上限：这一页辅助站返回的全部都收
+    for (var s = 0; s < pools.length; s++){
+      var arr = pools[s] || [];
+      for (var j = 0; j < arr.length; j++){
         var it = arr[j];
         if (!it || !it.rj || !AUX_RJ_RE.test(it.rj)) continue;
-        if (seenRj[it.rj]) continue;
-        seenRj[it.rj] = 1;
+        var rr = String(it.rj).toUpperCase();
+        if (seen[rr]) continue;
+        seen[rr] = 1;
         cand.push(it);
-        take++;
       }
     }
-    var idx = 0;
-    (function next(){
-      if (gen !== AS.auxGen) return;
-      if (idx >= cand.length){
-        AS.auxBusy = false; AS.auxDone = true;
-        AS.auxNote = AS.auxItems.length ? "" : "辅助站这次没有补到新作品";
-        renderAsmrBody();
-        return;
+    AS.auxBusy = true;
+    var next = 0, running = 0, added = 0, finished = false;
+    function finish(){
+      if (finished) return;
+      finished = true;
+      AS.auxBusy = false; AS.auxDone = true;
+      AS.auxMore = !!morePages;
+      AS.auxNote = (!morePages && !added) ? "辅助站这次没有补到新作品" : "";
+      auxPoolDirty();
+      renderAsmrBody();
+      auxAfterPage(gen);
+    }
+    function addItem(it, has){
+      if (has === true) return;
+      for (var k = 0; k < AS.auxItems.length; k++){
+        if (AS.auxItems[k] && AS.auxItems[k].rj === it.rj) return;
       }
-      var it = cand[idx++];
-      auxHasOnOne(it.rj, function(has){
-        if (gen !== AS.auxGen) return;
-        if (!has){
-          var dup = false;
-          for (var k = 0; k < AS.auxItems.length; k++) if (AS.auxItems[k].rj === it.rj){ dup = true; break; }
-          if (!dup){ AS.auxItems.push(it); renderAsmrBody(); auxEnrichItem(it, gen); }
-        }
-        next();
-      });
-    })();
+      it._chkAt = (has === false) ? Date.now() : 0;
+      it._poolTs = Date.now();
+      AS.auxItems.push(it);
+      added++;
+      auxEnrichQueue(it, gen);
+      auxRenderSoon();
+    }
+    function pump(){
+      while (running < 4 && next < cand.length){
+        var it = cand[next++];
+        running++;
+        (function(it){
+          auxHasOnOne(it.rj, function(has){
+            running--;
+            if (gen !== AS.auxGen) return;
+            addItem(it, has);
+            if (running === 0 && next >= cand.length) finish();
+            else pump();
+          });
+        })(it);
+      }
+      if (cand.length === 0) finish();
+    }
+    pump();
   }
   window.setAsmrAux = function(k){
     var v = (k === "1");
     if ((SET.asmrAux !== false) === v) return;
     SET.asmrAux = v; saveKV("set", SET);
-    AS.auxGen++; AS.auxItems = []; AS.auxBusy = false; AS.auxDone = false; AS.auxNote = "";
+    AS.auxGen++; AS.auxBusy = false; AS.auxDone = false; AS.auxNote = "";
+    AS.auxPage = 0; AS.auxQueued = 0; AS.auxMore = false;
+    AUX_SITE_DONE = {}; AUX_SITE_SIG = {};
+    if (v){
+      if (asmrHomeScope()){ auxPoolLoad(); AS.auxItems = AUX_POOL; }
+      else AS.auxItems = [];
+    }
     AS.sortOpen = true; renderAsmr();
-    if (v) auxFill(AS.lastPage || 1);
+    if (v){
+      auxPoolRevalidate(AS.auxGen);
+      auxRequestNext();
+    }
   };
 
   /* ---- 辅助站作品详情（点进去看音轨、播放、收藏、加歌单都走同一套 AP） ---- */
@@ -4385,7 +4643,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.14 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.15 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -4422,7 +4680,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.14 · iwara / hanime1 / 18comic / asmr.one + 6 辅助站 + 本地库"); };
+  window.showAbout = function(){ toast("selene 2.15 · iwara / hanime1 / 18comic / asmr.one + 6 辅助站全量 + 本地库"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
@@ -5429,7 +5687,8 @@
     } else if (h === "#/comic"){
       if (!CM.loading && !CM.done && !CM.err && !CM.challenge && CM.items.length) loadComic(false);
     } else if (h === "#/asmr"){
-      if (!AS.loading && !AS.done && !AS.err && AS.items.length) loadAsmr(false);
+      if (!AS.loading && !AS.auxBusy && !AS.err && AS.items.length &&
+          (!AS.done || (AS.auxMore && SET.asmrAux !== false))) loadAsmr(false);
     } else if (/^#\/asmr\/circle\//.test(h)){
       if (!AC.loading && !AC.done && !AC.err && AC.items.length) window.acMore && window.acMore();
     }
