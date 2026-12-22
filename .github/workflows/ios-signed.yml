@@ -175,6 +175,7 @@ jobs:
             gh release create "$TAG" --title "selene for iOS $VERSION" --notes "$NOTES"
           fi
           gh release upload "$TAG" "$IPA" --clobber
+          gh release edit "$TAG" --title "selene for iOS $VERSION" --notes "$NOTES"
 
       - name: Update update manifests
         env:
