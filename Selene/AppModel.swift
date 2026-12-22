@@ -199,7 +199,7 @@ final class AppModel: NSObject, ObservableObject, WKScriptMessageHandler, UIDocu
                 if let self = self, !self.autoChecked {
                     self.autoChecked = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                        self.checkUpdate()
+                        self.checkUpdate(silent: true)
                     }
                 }
             }
@@ -717,7 +717,7 @@ final class AppModel: NSObject, ObservableObject, WKScriptMessageHandler, UIDocu
         task.resume()
     }
 
-    func checkUpdate() {
+    func checkUpdate(silent: Bool = false) {
         let urlStr = Self.kvDict()["updateUrlIos"] ?? Self.iosUpdateDefault
         guard let u = URL(string: urlStr) else { return }
         URLSession.shared.dataTask(with: u) { [weak self] data, _, err in
@@ -750,6 +750,12 @@ final class AppModel: NSObject, ObservableObject, WKScriptMessageHandler, UIDocu
                 res["manifest"] = m
             } else {
                 res["error"] = err?.localizedDescription ?? "network"
+            }
+            if silent, let m = res["manifest"] as? [String: Any] {
+                var nc = 0
+                if let n = m["versionCode"] as? NSNumber { nc = n.intValue }
+                else if let s = m["versionCode"] as? String { nc = Int(s) ?? 0 }
+                if nc <= 0 || nc <= (res["currentCode"] as? Int ?? 0) { return }
             }
             let d = (try? JSONSerialization.data(withJSONObject: res)) ?? Data("{}".utf8)
             let s = String(data: d, encoding: .utf8) ?? "{}"
