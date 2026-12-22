@@ -22,6 +22,11 @@ struct ContentView: View {
                     model.finishVerify()
                 }
             }
+            if let url = model.loginURL {
+                LoginView(url: url) {
+                    model.finishSiteLogin()
+                }
+            }
         }
         .preferredColorScheme(.dark)
         .onAppear {
@@ -39,6 +44,30 @@ struct VerifyView: View {
         VStack(spacing: 0) {
             HStack {
                 Text("过一下安全验证，然后点「完成」回去")
+                    .font(.system(size: 14))
+                    .foregroundColor(.white)
+                Spacer()
+                Button("完成") { onClose() }
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Color(red: 0.07, green: 0.09, blue: 0.16))
+            VerifyWeb(url: url)
+        }
+        .background(Color.black)
+        .ignoresSafeArea(edges: .bottom)
+    }
+}
+
+struct LoginView: View {
+    let url: URL
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("登录完成后点「完成」回来")
                     .font(.system(size: 14))
                     .foregroundColor(.white)
                 Spacer()

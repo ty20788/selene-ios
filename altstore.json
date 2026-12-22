@@ -1,0 +1,21 @@
+{
+  "name": "selene",
+  "identifier": "com.bluebubble.selene.altstore",
+  "subtitle": "泡泡视频 / selene",
+  "developerName": "ty20788",
+  "localizedDescription": "selene iOS 版：视频 / 漫画 / ASMR（asmr.one + 6 个辅助站）/ 本地库。通过 AltStore 源接收后续更新。",
+  "tintColor": "5B8CFF",
+  "category": "entertainment",
+  "apps": [
+    {
+      "name": "selene",
+      "bundleIdentifier": "com.bluebubble.selene",
+      "developerName": "ty20788",
+      "subtitle": "泡泡视频 selene",
+      "localizedDescription": "selene iOS 版：视频 / 漫画 / ASMR（asmr.one + 6 个辅助站）/ 本地库。",
+      "tintColor": "5B8CFF",
+      "category": "entertainment",
+      "versions": []
+    }
+  ]
+}

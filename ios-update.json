@@ -1,0 +1,9 @@
+{
+  "versionCode": 18,
+  "versionName": "2.16",
+  "notes": "selene iOS 2.16：与 Android 2.16 同一份自绘界面（视频 / 漫画 / ASMR 辅助站全量 / 本地库 / 播放进度记忆）。\n当前清单尚未绑定签名 IPA；由 ios-signed-release 工作流在配置 Apple 签名 secrets 后自动写入 ipaUrl / otaManifestUrl / appStoreUrl。",
+  "ipaUrl": "",
+  "otaManifestUrl": "",
+  "appStoreUrl": "",
+  "testFlightUrl": ""
+}
