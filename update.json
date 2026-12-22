@@ -1,6 +1,6 @@
 {
-  "versionCode": 16,
-  "versionName": "2.14",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.14/selene-2.14.apk",
-  "notes": "2.14 更新：\n· ASMR 辅助站补进来的音频直接并入主页，默认按发布时间倒序混排\n· 辅助站补的作品补上介绍：社团、日期、CV、标签、简介（列表先抓 + 详情再补 + 卡片两行简介 + 详情「介绍」块）\n· 新增本地库：选手机文件夹，递归读音频和字幕，可自定义排序（专辑 / 曲目 ▲▼）\n· 本地库播放通过本机代理流式读，同名字幕自动配对或在专辑页手动指定；播放时在播放条上方显示字幕"
+  "versionCode": 17,
+  "versionName": "2.15",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.15/selene-2.15.apk",
+  "notes": "2.15 更新：\n· ASMR 辅助站作品取消每站 3 条 / 每页 18 条上限，一页返回多少就全部混进主页\n· 辅助站作品存进主页作品池（重启也在），只有 asmr.one 收录了该 RJ 才移除；asmr.one 查询失败不再误藏\n· asmr.one 到底后继续上滑或点「加载更多辅助站」还能拉辅助站下一页，重复页自动停止\n· 修复「加载更多 / 重试」按钮未挂到 window 导致点击报 ReferenceError\n· 辅助站详情补全改为并发队列，卡片重绘合并，几十部同时进来更流畅"
 }
