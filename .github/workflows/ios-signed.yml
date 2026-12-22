@@ -244,4 +244,4 @@ jobs:
           if [ -f ios/manifest.plist ]; then git add ios/manifest.plist; fi
           git commit -m "ios: publish $VERSION ($BUILD) update manifest" || true
           git pull --rebase origin main || true
-          git push || true
+          git push origin HEAD:main || true
