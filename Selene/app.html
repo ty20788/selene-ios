@@ -374,6 +374,7 @@
   .k-tt{font-size:12.5px;line-height:1.4;color:#eef2ff;display:-webkit-box;-webkit-line-clamp:2;
     -webkit-box-orient:vertical;overflow:hidden;min-height:2.8em;word-break:break-word}
   .k-circle{font-size:11.5px;color:#9aa4bd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .k-adesc{font-size:10.5px;line-height:1.45;color:#8f9ab8;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;margin-top:1px}
   .k-rating{display:flex;align-items:center;gap:4px;font-size:10.5px;color:var(--dim)}
   .k-stars{color:#ffca4b;letter-spacing:-1px}
   .k-ratev{color:#ff6b6b;font-weight:600}
@@ -426,6 +427,15 @@
   .am-title{font-size:12px;color:#eef2ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .am-work{font-size:10.5px;color:var(--dim2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
   .am-time{font-size:10px;color:var(--dim2);white-space:nowrap;flex:0 0 auto;font-variant-numeric:tabular-nums}
+  .am-sub{display:none;font-size:13px;line-height:1.45;color:#fff;text-align:center;white-space:pre-line;
+    padding:2px 6px 5px;max-height:5.8em;overflow:hidden;text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.8)}
+  .am-sub.on{display:block}
+  body.am-sub-on #main{padding-bottom:236px}
+  .loc-op{background:rgba(143,183,255,.10);border:1px solid var(--line2);color:#c9d6f5;border-radius:6px;
+    font-size:11px;line-height:1.2;padding:3px 6px;flex:0 0 auto}
+  .loc-op:active{background:rgba(143,183,255,.22)}
+  .loc-ops{display:flex;flex-direction:column;gap:5px;flex:0 0 auto}
+  .loc-desc{font-size:11px;color:#8f9ab8;margin:0 12px 8px}
   .am-btn{background:transparent;border:0;color:#eef2ff;font-size:19px;padding:6px 8px;line-height:1;flex:0 0 auto}
   .am-btn:active{transform:scale(.92)}
   /* 标签选择页（漫画 / ASMR 各一个） */
@@ -479,6 +489,7 @@
 </div>
 
 <div id="amPlayer">
+  <div class="am-sub" id="amSub"></div>
   <div class="am-prog"><input type="range" id="amSeek" min="0" max="1000" step="1" value="0"></div>
   <div class="am-row">
     <img class="am-cover" id="amCover" alt="" referrerpolicy="no-referrer">
@@ -898,7 +909,8 @@
     if (!h) return false;
     return /^#\/video\/watch\//.test(h) || /^#\/video\/search/.test(h)
       || /^#\/comic\/album\//.test(h) || /^#\/comic\/read\//.test(h) || /^#\/comic\/tags/.test(h)
-      || /^#\/asmr\/work\//.test(h) || /^#\/asmr\/circle\//.test(h) || /^#\/asmr\/tags/.test(h);
+      || /^#\/asmr\/work\//.test(h) || /^#\/asmr\/circle\//.test(h) || /^#\/asmr\/tags/.test(h)
+      || /^#\/local\//.test(h);
   }
   function posTake(h){
     var p = POS_MEM[h] || 0;
@@ -992,6 +1004,9 @@
       posRestore(asp);
       return;
     }
+    if (h === "#/local"){ TAB = "asmr"; bodyMode("k-mode"); setTab("asmr"); renderLocal(); posRestore(posTake(h)); return; }
+    var lm = h.match(/^#\/local\/([^\/?#]+)/);
+    if (lm){ TAB = "asmr"; bodyMode("k-mode"); setTab("asmr"); renderLocalAlbum(lm[1]); posRestore(posTake(h)); return; }
     if (h === "#/fav"){ TAB = "fav"; bodyMode(""); setTab("fav"); renderFav(); posRestore(posTake(h)); return; }
     if (h === "#/mine"){ TAB = "mine"; bodyMode(""); setTab("mine"); renderMine(); posRestore(posTake(h)); return; }
     if (h === "#/pl"){ renderPl(); posRestore(posTake(h)); return; }
@@ -1556,6 +1571,7 @@
       dl: w.dl_count || 0, price: w.price || 0,
       hasSub: !!w.has_subtitle,
       release: w.release || "",
+      desc: w.description || w.desc || "",
       sourceId: w.source_id || "",
       isOrig: ti.is_original !== false && !w.original_workno,
       origWorkno: w.original_workno || "",
@@ -1625,30 +1641,44 @@
     location.hash = "#/asmr/circle/" + it.circleId;
   };
   function auxCardHtml(it){
-    var badges = '<span class="k-chip aux">' + esc((AUX_BY[it.aux] || {}).name || it.aux) + '</span>'
-      + '<span class="k-chip aux">' + esc(it.rj) + '</span>'
+    var srcName = (AUX_BY[it.aux] || {}).name || it.aux;
+    var badges = '<span class="k-chip aux">' + esc(it.rj) + '</span>'
+      + '<span class="k-chip aux">' + esc(srcName) + '</span>'
       + (it.hasSub ? '<span class="k-chip sub">字幕</span>' : '');
+    var metaBits = [];
+    if (it.circleName) metaBits.push(esc(it.circleName));
+    if (it.release) metaBits.push(esc(String(it.release).slice(0, 10)));
+    var desc = it.desc ? ('<div class="k-adesc">' + esc(it.desc.length > 90 ? it.desc.slice(0, 90) + "…" : it.desc) + '</div>') : "";
+    var tagChips = (it.tags || []).slice(0, 2).map(function(t){ return '<span class="k-chip">' + esc(t) + '</span>'; }).join("");
     return '<div class="k-card" onclick="location.hash=\'#/asmr/work/' + esc(it.id) + '\'">'
       + '<div class="k-cover">' + (it.cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(auxMedia(it.cover)) + '">' : '') + '</div>'
       + '<div class="k-body">'
       + '<div class="k-tt">' + tagifyText(it.title, "am") + '</div>'
-      + '<div class="k-circle">' + esc(it.circleName || it.rj) + '</div>'
-      + '<div class="k-chips">' + badges + '</div>'
+      + '<div class="k-circle">' + (metaBits.length ? metaBits.join(" · ") : esc(srcName)) + '</div>'
+      + desc
+      + '<div class="k-chips">' + badges + tagChips + '</div>'
+      + '</div></div>';
+  }
+  function auxRowHtml(it){
+    var srcName = (AUX_BY[it.aux] || {}).name || it.aux;
+    var metaBits = [];
+    if (it.circleName) metaBits.push(esc(it.circleName));
+    if (it.release) metaBits.push(esc(String(it.release).slice(0, 10)));
+    var desc = it.desc ? ('<div class="k-adesc">' + esc(it.desc.length > 120 ? it.desc.slice(0, 120) + "…" : it.desc) + '</div>') : "";
+    var rtagChips = (it.tags || []).slice(0, 2).map(function(t){ return '<span class="k-chip">' + esc(t) + '</span>'; }).join("");
+    return '<div class="k-row" onclick="location.hash=\'#/asmr/work/' + esc(it.id) + '\'">'
+      + '<div class="k-rcover">' + (it.cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(auxMedia(it.cover)) + '">' : '') + '</div>'
+      + '<div class="k-rbody">'
+      + '<div class="k-tt" style="min-height:0">' + tagifyText(it.title, "am") + '</div>'
+      + '<div class="k-circle">' + (metaBits.length ? metaBits.join(" · ") : esc(srcName)) + '</div>'
+      + desc
+      + '<div class="k-chips"><span class="k-chip aux">' + esc(it.rj) + '</span>'
+      + '<span class="k-chip aux">' + esc(srcName) + '</span>' + (it.hasSub ? '<span class="k-chip sub">字幕</span>' : '') + rtagChips + '</div>'
       + '</div></div>';
   }
   function auxListHtml(items){
     var h = '<div class="k-list">';
-    for (var i = 0; i < items.length; i++){
-      var it = items[i];
-      h += '<div class="k-row" onclick="location.hash=\'#/asmr/work/' + esc(it.id) + '\'">'
-        + '<div class="k-rcover">' + (it.cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(auxMedia(it.cover)) + '">' : '') + '</div>'
-        + '<div class="k-rbody">'
-        + '<div class="k-tt" style="min-height:0">' + tagifyText(it.title, "am") + '</div>'
-        + '<div class="k-circle">' + esc(it.circleName || it.rj) + '</div>'
-        + '<div class="k-chips"><span class="k-chip aux">' + esc((AUX_BY[it.aux] || {}).name || it.aux) + '</span>'
-        + '<span class="k-chip aux">' + esc(it.rj) + '</span>' + (it.hasSub ? '<span class="k-chip sub">字幕</span>' : '') + '</div>'
-        + '</div></div>';
-    }
+    for (var i = 0; i < items.length; i++) h += auxRowHtml(items[i]);
     return h + '</div>';
   }
   function amCardHtml(it){
@@ -1670,10 +1700,10 @@
       + '</div></div>';
   }
   function amListHtml(items){
-    if (items && items.length && items[0].aux) return auxListHtml(items);
     var h = '<div class="k-list">';
     for (var i = 0; i < items.length; i++){
       var it = items[i];
+      if (it.aux){ h += auxRowHtml(it); continue; }
       var tagsHtml = it.tags.slice(0, 2).map(function(t){
         return '<span class="k-chip" onclick="event.stopPropagation();tagSearch(\'am\',\'' + jsArg(t) + '\')">' + esc(t) + '</span>';
       }).join("");
@@ -1708,6 +1738,7 @@
     var h = '';
     h += '<div class="k-head">'
       + '<div class="k-title">媒体库<small id="amCount"></small></div>'
+      + '<button class="k-ico" title="本地库" onclick="location.hash=\'#/local\'">📁</button>'
       + '<button class="k-ico" title="歌单" onclick="location.hash=\'#/pl\'">🎵</button>'
       + '<button class="k-ico" title="标签" onclick="location.hash=\'#/asmr/tags\'">🏷</button>'
       + '<button class="k-ico" title="搜索" onclick="toggleAsmrSearch()">🔍</button>'
@@ -1736,17 +1767,24 @@
     if (!box) return;
     var prim = AS.items || [], auxs = AS.auxItems || [];
     var all = prim.concat(auxs);
+    if (AS.sort === "release"){
+      // 主页按时间排：补进来的作品也按发布日期插进同一列表（同一天保持原顺序）
+      all = all.slice().sort(function(a, b){
+        var ta = asmrItemTs(a), tb = asmrItemTs(b);
+        if (tb !== ta) return tb - ta;
+        return 0;
+      });
+    } else if (auxs.length){
+      var ax = auxs.slice().sort(function(a, b){ return asmrItemTs(b) - asmrItemTs(a); });
+      all = prim.concat(ax);
+    }
     var h = "";
     if (AS.err && !all.length) h += errBox(AS.err, "retryAsmr", "am");
     else if (!all.length && AS.loading) h += '<div class="loadmore">正在要作品列表…</div>';
     else if (!all.length && AS.done) h += '<div class="empty"><div class="big">🎧</div><p>没有作品</p></div>';
     else {
-      h += AS.view === "list" ? amListHtml(prim) : ('<div class="k-grid">' + prim.map(amCardHtml).join("") + '</div>');
-      if (auxs.length){
-        h += '<div class="k-pad" style="padding-top:4px;color:#9fb3dc;font-size:12px">asmr.one 没有的 · 辅助站补全 ' + auxs.length + ' 部</div>';
-        h += AS.view === "list" ? auxListHtml(auxs) : ('<div class="k-grid">' + auxs.map(auxCardHtml).join("") + '</div>');
-      }
-      if (AS.auxBusy) h += '<div class="loadmore">辅助站补全中…</div>';
+      h += AS.view === "list" ? amListHtml(all) : ('<div class="k-grid">' + all.map(amCardHtml).join("") + '</div>');
+      if (AS.auxBusy) h += '<div class="loadmore">辅助站补全 / 补介绍中…</div>';
       else if (AS.loading) h += '<div class="loadmore">正在加载…</div>';
       else if (AS.err && AS.items.length) h += '<div class="loadmore">' + esc(AS.err) + ' · <span style="color:#ffd27d" onclick="loadAsmr(false)">重试</span></div>';
       else if (AS.done) h += '<div class="loadmore">到底啦 · 共 ' + all.length + ' 部' + (auxs.length ? ('（含辅助站 ' + auxs.length + '）') : '') + '</div>';
@@ -1937,9 +1975,9 @@
     h += '<div class="k-dtitle">' + tagifyText(d.title || ("#" + d.id), "am") + '</div>';
     var meta = [];
     if (d.source_id) meta.push("RJ号 " + esc(d.source_id));
-    if (d.aux) meta.push('<span class="k-chip aux">辅助站</span> ' + esc(it.circleName));
+    if (d.aux) meta.push(esc(it.circleName) + ' · <span class="k-chip aux">辅助站</span> ' + esc((AUX_BY[d.aux] || {}).name || d.aux));
     else meta.push('<span class="k-link" id="kdcirc" onclick="location.hash=\'#/asmr/circle/' + it.circleId + '\'">' + esc(it.circleName) + '</span>');
-    if (d.release) meta.push(esc(d.release));
+    if (d.release) meta.push(esc(auxDateToStr(d.release) || d.release));
     if (d.duration) meta.push(iwDur(d.duration));
     h += '<div class="k-dmeta">' + meta.join(" · ") + '</div>';
     if (d.aux && d._note) h += '<div class="k-dmeta" style="color:#ffd8a8">' + esc(d._note) + '</div>';
@@ -1964,6 +2002,12 @@
         if (lid && String(lid) !== String(d.id)) return '<span class="k-chip" onclick="location.hash=\'#/asmr/work/' + lid + '\'">' + txt + '</span>';
         return '<span class="k-chip lang">' + txt + '</span>';
       }).join("") + '</div>';
+    }
+    var adesc = d.desc || d.description || (it && it.desc) || "";
+    if (adesc){
+      h += '<div class="k-dmeta" style="margin-top:10px;font-weight:600;color:#cbd5f0">介绍</div>';
+      h += '<div class="desc clip" id="desc">' + esc(adesc) + '</div>';
+      h += '<button class="desc-more" id="descMore" onclick="toggleDesc()">展开全文 ▾</button>';
     }
     h += '<div class="dact">'
       + '<button class="btn' + (isFav("am", it.id) ? " favon" : "") + '" id="favBtn" onclick="favPickCurrent()">' + (isFav("am", it.id) ? "♥ 已收藏" : "♡ 收藏") + '</button>'
@@ -2068,8 +2112,8 @@
     if (AP.audio) return;
     var a = $("amAudio"); if (!a) return;
     AP.audio = a;
-    a.addEventListener("timeupdate", function(){ if (!AP.seekDrag) amPlayerTime(); });
-    a.addEventListener("ended", function(){ amNext(); });
+    a.addEventListener("timeupdate", function(){ if (!AP.seekDrag) amPlayerTime(); amSubTime(); });
+    a.addEventListener("ended", function(){ AP.playing = false; amNext(); });
     a.addEventListener("play", function(){
       AP.playing = true; amKeepAlive(true); amPlayerRefresh();
       var tr = $("amTree"); if (tr) tr.innerHTML = amTreeHtml(AW.tree || [], 0);
@@ -2165,13 +2209,19 @@
       try { console.log("amAudio state rs=" + a.readyState + " ns=" + a.networkState + " err=" + (a.error && a.error.code) + " ct=" + a.currentTime + " paused=" + a.paused + " dur=" + a.duration); } catch(e){}
     }, 4000);
     amPlayerShow(t);
+    amSubLoadForTrack(t);
     var tr = $("amTree"); if (tr) tr.innerHTML = amTreeHtml(AW.tree || [], 0);
+    localMarkActive();
   }
   function amPlayerShow(t){
     var box = $("amPlayer"); if (!box) return;
     box.className = "show";
     document.body.classList.add("am-playing");
-    var cov = $("amCover"); if (cov) cov.src = auxMedia(AP.cover || "");
+    var cov = $("amCover");
+    if (cov){
+      if (AP.cover){ cov.src = auxMedia(AP.cover); cov.style.display = ""; }
+      else { cov.removeAttribute("src"); cov.style.display = "none"; }
+    }
     var ti = $("amTitle"); if (ti) ti.textContent = String(t.title || "").replace(/\.[A-Za-z0-9]{2,5}$/, "");
     var wk = $("amWork"); if (wk) wk.textContent = AP.workTitle || "";
     amPlayerRefresh();
@@ -2181,6 +2231,8 @@
     if (!t) return;
     var p = $("amPlay"); if (p) p.textContent = (a && !a.paused) ? "⏸" : "▶";
     amPlayerTime();
+    amSubTime();
+    localMarkActive();
   }
   function amPlayerTime(){
     var a = AP.audio; if (!a) return;
@@ -2325,11 +2377,12 @@
       src:"am", aux:site, id:site + "_" + rj, rj:rj,
       title: auxCleanText(title) || rj,
       cover: cov, coverBig: cov,
-      circleId:0, circleName: meta.name, circleResolved:true,
-      tags:[], rate:0, rateCount:0, reviewCount:0, dl:0, price:0,
+      circleId:0, circleName: extra.circle || meta.name, circleResolved:true,
+      tags: extra.tags || [], cv: extra.cv || [], desc: extra.desc || "",
+      rate:0, rateCount:0, reviewCount:0, dl:0, price:0,
       hasSub: !!extra.hasSub, release: extra.release || "", sourceId: rj,
       isOrig:true, origWorkno:"", editions:[], raw:{},
-      auxUrl: extra.url || ""
+      auxUrl: extra.url || "", auxSourceName: meta.name
     };
     if (extra.path) it.auxPath = extra.path;
     if (extra.single) it.auxSingle = true;
@@ -2339,6 +2392,65 @@
   function auxParseId(id){
     var m = AUX_ID_RE.exec(String(id || ""));
     return m ? { site:m[1].toLowerCase(), rj:m[2].toUpperCase() } : null;
+  }
+  function auxCleanDesc(s){
+    var t = String(s == null ? "" : s).replace(/\r/g, "");
+    t = t.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ");
+    t = t.replace(/<\s*br\s*\/?>/gi, "\n").replace(/<\/p\s*>/gi, "\n").replace(/<\/li\s*>/gi, "\n");
+    t = t.replace(/<[^>]*>/g, " ");
+    try { var dv = document.createElement("div"); dv.innerHTML = t; t = dv.textContent || dv.innerText || t; } catch(e){}
+    t = t.replace(/[ \t\u00a0]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    return t.slice(0, 4000);
+  }
+  function auxDateToStr(v){
+    if (!v) return "";
+    if (typeof v === "number"){
+      try { return new Date(v > 1e12 ? v : v * 1000).toISOString().slice(0, 10); } catch(e){ return ""; }
+    }
+    var s = String(v).trim();
+    if (!s) return "";
+    var m = s.match(/(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+    if (m) return m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2);
+    var t = Date.parse(s);
+    if (!isNaN(t)) { try { return new Date(t).toISOString().slice(0, 10); } catch(e){} }
+    return "";
+  }
+  function auxWpTerms(p){
+    var r = { cats: [], tags: [], cv: [], circle: "" };
+    var groups = (p && p._embedded && p._embedded["wp:term"]) || [];
+    for (var g = 0; g < groups.length; g++){
+      var arr = groups[g] || [];
+      for (var i = 0; i < arr.length; i++){
+        var t = arr[i]; if (!t) continue;
+        var tax = String(t.taxonomy || "");
+        var nm = auxStripHtml(t.name || (t.title && t.title.rendered) || "");
+        if (!nm) continue;
+        if (tax === "post_tag") r.tags.push(nm);
+        else if (tax === "category") r.cats.push(nm);
+        else if (tax === "cv" || tax === "actors") r.cv.push(nm);
+        else if (tax === "circle" && !r.circle) r.circle = nm;
+      }
+    }
+    return r;
+  }
+  function auxJaCircleName(c){
+    if (!c) return "";
+    if (typeof c === "string"){
+      try { c = JSON.parse(c); } catch(e){ return c; }
+    }
+    return c.kana || c.romaji || c.name || "";
+  }
+  function auxJaTagNames(t){
+    var arr = t;
+    if (typeof t === "string"){ try { arr = JSON.parse(t); } catch(e){ return []; } }
+    if (!Array.isArray(arr)) return [];
+    var out = [];
+    for (var i = 0; i < arr.length && out.length < 12; i++){
+      var x = arr[i]; if (!x) continue;
+      var nm = typeof x === "string" ? x : (x.chinese || x.japanese || x.english || x.name || "");
+      if (nm && out.indexOf(nm) < 0) out.push(nm);
+    }
+    return out;
   }
 
   /* ---------------- 1. hentaiasmr.moe（WP REST 列表 + 详情页 playlist） ---------------- */
@@ -2366,7 +2478,14 @@
           var cover = auxDlsiteCover(rj);
           var fm = (p._embedded && p._embedded["wp:featuredmedia"]) || [];
           if (!cover && fm[0]) cover = fm[0].source_url || "";
-          out.push(auxItem("ha", rj, title, cover, { release: String(p.date || "").slice(0, 10), url: p.link || "" }));
+          var wt = auxWpTerms(p);
+          var hcircle = wt.cats.length ? wt.cats[0] : "";
+          var htags = wt.tags.concat(wt.cats.slice(1)).slice(0, 12);
+          var hdesc = auxCleanDesc((p.excerpt && p.excerpt.rendered) || (p.content && p.content.rendered) || "");
+          out.push(auxItem("ha", rj, title, cover, {
+            release: auxDateToStr(p.date), url: p.link || "", desc: hdesc,
+            circle: hcircle, tags: htags, cv: wt.cv
+          }));
           if (out.length >= 12) break;
         }
       }
@@ -2409,7 +2528,23 @@
           tracks.push({ title: "音轨 " + (tracks.length + 1), url: s });
         }
       }
-      cb({ title: title || item.title, cover: cover, tracks: tracks, url: url });
+      var descEl = doc.querySelector("#video-about .video-description .desc, .video-description .desc");
+      var desc = descEl ? auxCleanDesc(descEl.textContent || "") : "";
+      var cv = [], tags = [], circle = "";
+      var actors = doc.querySelectorAll("#video-actors a");
+      for (var a = 0; a < actors.length; a++){ var an = auxCleanText(actors[a].textContent); if (an) cv.push(an); }
+      var linkTags = doc.querySelectorAll("#video-about .tags-list a");
+      for (var t = 0; t < linkTags.length; t++){
+        var href = linkTags[t].getAttribute("href") || "";
+        var nm = auxCleanText(linkTags[t].getAttribute("title") || linkTags[t].textContent);
+        if (!nm) continue;
+        if (href.indexOf("/category/") >= 0){ if (!circle) circle = nm; else if (tags.indexOf(nm) < 0) tags.push(nm); }
+        else if (href.indexOf("/tag/") >= 0 && tags.indexOf(nm) < 0) tags.push(nm);
+      }
+      var release = item.release || "";
+      var dateEl = doc.querySelector("#video-date");
+      if (!release && dateEl){ var ds = auxDateToStr(auxCleanText(dateEl.textContent).replace(/^date\s*:\s*/i, "")); if (ds) release = ds; }
+      cb({ title: title || item.title, cover: cover, tracks: tracks, url: url, desc: desc, circle: circle, tags: tags, cv: cv, release: release });
     });
   }
 
@@ -2442,7 +2577,7 @@
         for (var i = 0; i < works.length; i++){
           var x = works[i]; if (!x || !x.a) continue;
           var rj = auxRj(x.a); if (!rj) continue;
-          out.push(auxItem("ah", rj, String(x.b || "").trim() || rj, "", {}));
+          out.push(auxItem("ah", rj, String(x.b || "").trim() || rj, "", { circle: x.c || "" }));
           if (out.length >= 12) break;
         }
       }
@@ -2475,13 +2610,14 @@
       })(j.h || []);
       var release = "";
       if (j.e){ try { release = new Date(j.e * 1000).toISOString().slice(0, 10); } catch(e){} }
-      cb({ title: title, cover: item.coverBig || auxDlsiteCover(item.rj), tracks: tracks, url: "https://asmrhentai.net/" + item.rj, release: release, tags: (j.f || []).slice(0, 8) });
+      cb({ title: title, cover: item.coverBig || auxDlsiteCover(item.rj), tracks: tracks, url: "https://asmrhentai.net/" + item.rj,
+           release: release, tags: (j.f || []).slice(0, 12), circle: j.c || item.circleName || "", desc: auxCleanDesc(j.g || "") });
     });
   }
 
   /* ---------------- 3. asmr18.fans（WP REST + 详情页里打包的 player 脚本） ---------------- */
   function auxA18List(q, page, cb){
-    var url = "https://asmr18.fans/wp-json/wp/v2/posts?page=" + page + "&per_page=20&_embed=1&_fields=id,slug,link,title,date_gmt,categories,tags,cv,circle,_embedded";
+    var url = "https://asmr18.fans/wp-json/wp/v2/posts?page=" + page + "&per_page=20&_embed=1&_fields=id,slug,link,title,date_gmt,categories,tags,cv,circle,excerpt,_embedded";
     if (q) url += "&search=" + encodeURIComponent(q);
     auxGetJson(url, { "Accept":"application/json" }, function(j){
       var out = [];
@@ -2492,7 +2628,12 @@
           var slug = p.slug || ""; try { slug = decodeURIComponent(slug); } catch(e){}
           var rj = auxRj(slug) || auxRj(title);
           if (!rj) continue;
-          out.push(auxItem("a18", rj, title, "", { release: String(p.date_gmt || "").slice(0, 10), url: p.link || "" }));
+          var wt = auxWpTerms(p);
+          var adesc = auxCleanDesc((p.excerpt && p.excerpt.rendered) || "");
+          out.push(auxItem("a18", rj, title, "", {
+            release: auxDateToStr(p.date_gmt), url: p.link || "", desc: adesc,
+            circle: wt.circle, tags: wt.tags.slice(0, 12), cv: wt.cv
+          }));
           if (out.length >= 12) break;
         }
       }
@@ -2621,7 +2762,10 @@
         }
       }
       if (!cover) cover = auxDlsiteCover(item.rj);
-      return { title: title, cover: cover, tracks: tracks, url: pageUrl || item.auxUrl || "" };
+      var md = doc.querySelector('meta[name="description"]');
+      var mg = doc.querySelector('meta[property="og:description"]');
+      var desc = auxCleanDesc((md && md.getAttribute("content")) || (mg && mg.getAttribute("content")) || "");
+      return { title: title, cover: cover, tracks: tracks, url: pageUrl || item.auxUrl || "", desc: desc };
     }
     var direct = item.auxUrl || "";
     if (direct){
@@ -2657,7 +2801,9 @@
           var x = j.results[i]; if (!x) continue;
           var rj = auxRj(x.rjCode); if (!rj) continue;
           var cover = x.image ? auxAbs("https://www.jasmr.net", x.image) : (x.thumbnail ? auxAbs("https://www.jasmr.net", x.thumbnail) : "");
-          out.push(auxItem("ja", rj, auxJaTitle(x.title) || rj, cover, { hasSub: !!x.subtitled }));
+          out.push(auxItem("ja", rj, auxJaTitle(x.title) || rj, cover, {
+            hasSub: !!x.subtitled, circle: auxJaCircleName(x.circle), tags: auxJaTagNames(x.tags)
+          }));
           if (out.length >= 12) break;
         }
       }
@@ -2677,7 +2823,15 @@
         var src = j.source ? auxAbs("https://www.jasmr.net", j.source) : "";
         if (src) tracks.push({ title: (j.type === "audio" ? "音频" : "视频"), url: src });
       }
-      cb({ title: title, cover: cover, tracks: tracks, note: note, url: "https://www.jasmr.net/watch/" + item.rj });
+      var jdesc = j.description;
+      var desc = "";
+      if (jdesc){
+        if (typeof jdesc === "string") desc = jdesc;
+        else desc = jdesc.chinese || jdesc.japanese || jdesc.english || "";
+      }
+      cb({ title: title, cover: cover, tracks: tracks, note: note, url: "https://www.jasmr.net/watch/" + item.rj,
+           desc: auxCleanDesc(desc), circle: auxJaCircleName(j.circle) || item.circleName || "",
+           tags: auxJaTagNames(j.tags) });
     });
   }
 
@@ -2700,7 +2854,29 @@
           var cover = img ? (img.getAttribute("data-src") || img.getAttribute("src") || "") : "";
           var rj = auxRj(cover) || auxRj(title) || auxRj(c.textContent || "");
           if (!rj) continue;
-          out.push(auxItem("jpa", rj, title || rj, cover, { url:href }));
+          var timeEl = c.querySelector("time");
+          var jrelease = timeEl ? auxDateToStr(timeEl.getAttribute("datetime")) : "";
+          var exEl = c.querySelector(".entry-excerpt");
+          var jex = auxCleanText(exEl ? exEl.textContent : "");
+          if (!jex){
+            var cardText = auxCleanText(c.textContent || "");
+            if (title && cardText.indexOf(title) >= 0) cardText = cardText.replace(title, " ");
+            jex = auxCleanText(cardText);
+          }
+          var jcats = [];
+          var catAs = c.querySelectorAll(".entry-tagline a");
+          for (var ca = 0; ca < catAs.length; ca++){ var cn = auxCleanText(catAs[ca].textContent); if (cn && jcats.indexOf(cn) < 0) jcats.push(cn); }
+          var jcircle = jcats.length ? jcats[jcats.length - 1] : "";
+          var jtags = jcats.slice(0, Math.max(0, jcats.length - 1));
+          var jcv = [];
+          var mcv = jex.match(/CV\s*[:：]\s*([^\n]+)/i);
+          if (mcv){
+            var parts = mcv[1].split(/[,、\/]/);
+            for (var cp = 0; cp < parts.length; cp++){ var cn2 = auxCleanText(parts[cp]); if (cn2) jcv.push(cn2); }
+          }
+          out.push(auxItem("jpa", rj, title || rj, cover, {
+            url:href, release:jrelease, desc:jex, circle:jcircle, tags:jtags, cv:jcv
+          }));
           if (out.length >= 12) break;
         }
       }
@@ -2748,7 +2924,26 @@
       }
       if (!cover){ var im = content.querySelector("img"); if (im) cover = im.getAttribute("data-src") || im.getAttribute("src") || ""; }
       cover = auxAbs(pageUrl || "https://japaneseasmr.com/", cover);
-      return { title: title, cover: cover, tracks: tracks, url: pageUrl || item.auxUrl || "" };
+      var desc = "";
+      try {
+        var clone = content.cloneNode(true);
+        var rm = clone.querySelectorAll("script,style,video,audio,table,iframe,ins,noscript,.code-block,hr");
+        for (var r = 0; r < rm.length; r++){ if (rm[r].parentNode) rm[r].parentNode.removeChild(rm[r]); }
+        desc = auxCleanDesc(clone.textContent || "");
+      } catch(e){}
+      var md = doc.querySelector('meta[name="description"]');
+      if (desc.length < 40) desc = auxCleanDesc(md ? md.getAttribute("content") || "" : "");
+      var cv = [], tags = [], circle = "";
+      var catAs = doc.querySelectorAll(".entry-tagline a");
+      var cnames = [];
+      for (var ca = 0; ca < catAs.length; ca++){ var cn = auxCleanText(catAs[ca].textContent); if (cn && cnames.indexOf(cn) < 0) cnames.push(cn); }
+      if (cnames.length){ circle = cnames[cnames.length - 1]; tags = cnames.slice(0, cnames.length - 1); }
+      var mcv = desc.match(/CV\s*[:：]\s*([^\n]+)/i);
+      if (mcv){ var cps = mcv[1].split(/[,、\/]/); for (var cp = 0; cp < cps.length; cp++){ var x = auxCleanText(cps[cp]); if (x) cv.push(x); } }
+      var timeEl = doc.querySelector(".entry-tagline time, time[datetime]");
+      var release = timeEl ? auxDateToStr(timeEl.getAttribute("datetime")) : (item.release || "");
+      return { title: title, cover: cover, tracks: tracks, url: pageUrl || item.auxUrl || "",
+               desc: desc, circle: circle || item.circleName || "", tags: tags, cv: cv, release: release };
     }
     if (item.auxUrl){
       auxGetText(item.auxUrl, REF, function(html, st){
@@ -2808,7 +3003,9 @@
       if (base){ path = base; title = base.split("/").pop(); single = false; }
       else { path = auxJoinPath(parent, name); title = auxStripExt(name); single = true; sign = String(e.sign || ""); }
     }
-    return { rj:rj, path:path, single:single, sign:sign, title:title };
+    var pseg = String(path || "").split("/").filter(function(x){ return !!x; });
+    var circle = pseg.length >= 2 ? pseg[pseg.length - 2] : "";
+    return { rj:rj, path:path, single:single, sign:sign, title:title, circle:circle };
   }
   function auxMoonList(q, page, cb){
     auxMoonPost("api/fs/search", { keywords: q || "RJ", page: page, per_page: 30, scope: 0 }, function(j){
@@ -2819,7 +3016,9 @@
           var w = auxMoonEntryWork(c[i]);
           if (!w || seen[w.rj]) continue;
           seen[w.rj] = 1;
-          out.push(auxItem("moon", w.rj, w.title, auxDlsiteCover(w.rj), { path: w.path, single: w.single, sign: w.sign, url:"https://asmrmoon.com/" }));
+          out.push(auxItem("moon", w.rj, w.title, auxDlsiteCover(w.rj), {
+            path: w.path, single: w.single, sign: w.sign, url:"https://asmrmoon.com/", circle: w.circle || ""
+          }));
           if (out.length >= 12) break;
         }
       }
@@ -2936,6 +3135,17 @@
   };
 
   /* ---- 把辅助站结果补进 ASMR 列表：只补带 RJ 且 asmr.one 查不到的 ---- */
+  function asmrDateTs(v){
+    var s = String(v || "").trim();
+    if (!s) return 0;
+    var ds = auxDateToStr(s);
+    if (ds){ var t = Date.parse(ds + "T00:00:00"); return isNaN(t) ? 0 : t; }
+    var t2 = Date.parse(s);
+    return isNaN(t2) ? 0 : t2;
+  }
+  function asmrItemTs(it){
+    return asmrDateTs(it && (it.release || it.date || ""));
+  }
   function asmrItemRj(it){
     if (!it) return "";
     if (it.rj) return String(it.rj).toUpperCase();
@@ -2997,12 +3207,72 @@
     timer = setTimeout(function(){ if (!finished && gen === AS.auxGen) finish(); }, 25000);
     if (pending === 0) finish();
   }
+  function auxMoonGetDesc(item, cb){
+    if (!item || !item.auxPath || item.auxSingle){ cb(""); return; }
+    auxMoonPost("api/fs/list", { path:item.auxPath, page:1, per_page:200, refresh:false, password:"" }, function(j){
+      var c = (j && j.code === 200 && j.data && j.data.content) || [];
+      var rd = null;
+      for (var i = 0; i < c.length; i++){
+        var e = c[i];
+        if (e && !e.is_dir && /^(readme|简介|介绍|说明).*\.(txt|md)$/i.test(e.name || "")){ rd = e; break; }
+      }
+      if (!rd){ cb(""); return; }
+      var sign = String(rd.sign || "");
+      var url = sign ? auxMoonDirect(auxJoinPath(item.auxPath, rd.name), sign) : "";
+      if (!url){ cb(""); return; }
+      auxGetText(url, { "Accept":"text/plain,*/*" }, function(txt){
+        cb(txt ? auxCleanDesc(txt).slice(0, 2000) : "");
+      });
+    });
+  }
+  function auxEnrichItem(it, gen){
+    if (!it || it._enriched || it._enriching) return;
+    if (it.aux === "moon"){
+      it._enriching = true;
+      auxMoonGetDesc(it, function(txt){
+        it._enriching = false;
+        if (!txt) return;
+        it._enriched = true;
+        it.desc = txt;
+        if (gen !== AS.auxGen) return;
+        if (AS.auxItems.indexOf(it) < 0) return;
+        renderAsmrBody();
+      });
+      return;
+    }
+    var ad = AUX_ADAPTERS[it.aux];
+    if (!ad || !ad.detail) return;
+    it._enriching = true;
+    try {
+      ad.detail(it, function(d){
+        it._enriching = false;
+        if (!d) return;
+        it._enriched = true;
+        if (d.desc) it.desc = auxCleanDesc(d.desc);
+        if (d.release && !it.release) it.release = auxDateToStr(d.release);
+        if (d.circle && AUX_BY[it.aux] && d.circle !== AUX_BY[it.aux].name) it.circleName = d.circle;
+        if (d.tags && d.tags.length){
+          var tl = (it.tags || []).slice();
+          for (var k = 0; k < d.tags.length && tl.length < 16; k++){
+            var tn = auxCleanText(d.tags[k]);
+            if (tn && tl.indexOf(tn) < 0) tl.push(tn);
+          }
+          it.tags = tl;
+        }
+        if (d.cv && d.cv.length && (!it.cv || !it.cv.length)) it.cv = d.cv.slice(0, 8);
+        if (d.cover && (!it.cover || !it.coverBig)){ it.cover = d.cover; it.coverBig = d.cover; }
+        if (gen !== AS.auxGen) return;
+        if (AS.auxItems.indexOf(it) < 0) return;
+        renderAsmrBody();
+      });
+    } catch(e){ it._enriching = false; }
+  }
   function auxMerge(pools, gen){
     if (gen !== AS.auxGen) return;
     var cand = [], seenRj = {};
     for (var i = 0; i < AS.items.length; i++){ var r0 = asmrItemRj(AS.items[i]); if (r0){ seenRj[r0] = 1; if (!Object.prototype.hasOwnProperty.call(AUX_HAS, r0)) AUX_HAS[r0] = true; } }
     for (var a = 0; a < AS.auxItems.length; a++){ if (AS.auxItems[a].rj) seenRj[AS.auxItems[a].rj] = 1; }
-    for (var s = 0; s < pools.length && cand.length < 12; s++){
+    for (var s = 0; s < pools.length && cand.length < 18; s++){
       var arr = pools[s] || [], take = 0;
       for (var j = 0; j < arr.length && take < 3; j++){
         var it = arr[j];
@@ -3028,7 +3298,7 @@
         if (!has){
           var dup = false;
           for (var k = 0; k < AS.auxItems.length; k++) if (AS.auxItems[k].rj === it.rj){ dup = true; break; }
-          if (!dup){ AS.auxItems.push(it); renderAsmrBody(); }
+          if (!dup){ AS.auxItems.push(it); renderAsmrBody(); auxEnrichItem(it, gen); }
         }
         next();
       });
@@ -3067,8 +3337,15 @@
       if (AW.id !== id) return;
       AW.loading = false;
       if (!d){ AW.err = "加载失败：" + (err || "网络"); renderAsmrWorkFrame(); return; }
-      var it = auxItem(aux.site, aux.rj, d.title || baseItem.title || aux.rj, d.cover || baseItem.cover || "", { url: d.url || baseItem.auxUrl || "" });
-      it.hasSub = baseItem.hasSub;
+      var mergedTags = (d.tags && d.tags.length) ? d.tags.slice(0, 16) : (baseItem.tags || []).slice(0, 16);
+      var mergedCv = (d.cv && d.cv.length) ? d.cv.slice(0, 8) : (baseItem.cv || []);
+      var mergedDesc = d.desc || baseItem.desc || "";
+      var mergedCircle = d.circle || baseItem.circleName || "";
+      var mergedRelease = baseItem.release || d.release || "";
+      var it = auxItem(aux.site, aux.rj, d.title || baseItem.title || aux.rj, d.cover || baseItem.cover || "", {
+        url: d.url || baseItem.auxUrl || "", desc: mergedDesc, circle: mergedCircle,
+        cv: mergedCv, tags: mergedTags, release: mergedRelease, hasSub: baseItem.hasSub
+      });
       AM_MAP[id] = it;
       var tree = [], seen = {};
       var ts = d.tracks || [];
@@ -3087,13 +3364,320 @@
       AW.data = {
         id: id, title: d.title || it.title || aux.rj, name: it.circleName,
         mainCoverUrl: it.coverBig || it.cover || "", thumbnailCoverUrl: it.coverBig || it.cover || "",
-        source_id: aux.rj, release: d.release || "",
-        tags: d.tags || [], rate_average_2dp: 0, rate_count: 0, review_count: 0, dl_count: 0, price: 0,
-        vas: [], language_editions: [], other_language_editions_in_db: [],
-        aux: aux.site, auxUrl: d.url || baseItem.auxUrl || "", _note: d.note || (tree.length ? "" : "这个作品暂时没有可播放的音轨")
+        source_id: aux.rj, release: mergedRelease,
+        tags: mergedTags, desc: mergedDesc, rate_average_2dp: 0, rate_count: 0, review_count: 0, dl_count: 0, price: 0,
+        vas: mergedCv.map(function(x){ return { name: x }; }), language_editions: [], other_language_editions_in_db: [],
+        aux: aux.site, auxUrl: d.url || baseItem.auxUrl || "",
+        _note: d.note || (tree.length ? "" : "这个作品暂时没有可播放的音轨")
       };
       renderAsmrWorkFrame();
     });
+  }
+
+  /* ====================================================== 本地库（手机文件夹里的音频 + 字幕，支持自定义排序） */
+  var LOCAL_ALBUMS = kv("local", []);
+  if (!Array.isArray(LOCAL_ALBUMS)) LOCAL_ALBUMS = [];
+  var LOCAL_UI = { adding:false };
+  var LOCAL_SUB_CACHE = {};
+  var AP_SUB = { cues:[], uri:"", name:"" };
+
+  function localFind(id){
+    for (var i = 0; i < LOCAL_ALBUMS.length; i++) if (LOCAL_ALBUMS[i] && LOCAL_ALBUMS[i].id === id) return LOCAL_ALBUMS[i];
+    return null;
+  }
+  function localSave(){ saveKV("local", LOCAL_ALBUMS); }
+  function localNoExt(n){ return String(n || "").split("/").pop().replace(/\.[A-Za-z0-9]{2,5}$/, ""); }
+  function localTitle(rel){ return String(rel || "").replace(/\.[A-Za-z0-9]{2,5}$/, "").replace(/\s*\/\s*/g, " · "); }
+  function localNorm(s){ return String(s || "").toLowerCase().replace(/\.[^.]+$/, ""); }
+  function localDirOf(rel){ var a = String(rel || "").split("/"); a.pop(); return a.join("/"); }
+  function localSubForTrack(album, track){
+    if (!album || !track) return null;
+    var subs = album.subs || [];
+    if (album.subPick){
+      for (var i = 0; i < subs.length; i++) if (subs[i].uri === album.subPick) return subs[i];
+    }
+    var base = localNorm(track.name), dir = localDirOf(track.rel || track.name);
+    var best = null;
+    for (var j = 0; j < subs.length; j++){
+      var s = subs[j];
+      if (localNorm(s.name) !== base) continue;
+      if (localDirOf(s.rel || s.name) === dir) return s;
+      if (!best) best = s;
+    }
+    if (best) return best;
+    if (subs.length === 1) return subs[0];
+    return null;
+  }
+  function renderLocal(){
+    TAB = "asmr"; bodyMode("k-mode"); setTab("asmr");
+    var h = '';
+    h += '<div class="k-head"><button class="k-ico" onclick="location.hash=\'#/asmr\'">←</button>'
+      + '<div class="k-title">本地库</div>'
+      + '<button class="k-ico" title="添加文件夹" onclick="localAddFolder()">＋</button></div>';
+    h += '<div class="k-pad" style="padding-top:8px;color:#8f9ab8;font-size:12px">把手机文件夹里的音频和字幕加进来（mp3 / m4a / wav / flac / ogg / opus，字幕 srt / vtt / lrc / ass…）。每个文件夹是一张专辑，右边 ▲▼ 自己排顺序。</div>';
+    if (LOCAL_UI.adding) h += '<div class="loadmore">正在等系统文件夹选择器…</div>';
+    if (!LOCAL_ALBUMS.length){
+      h += '<div class="empty"><div class="big">🗂️</div><p>还没有本地音频<br>点右上角 ＋ 选一个装音频（和字幕）的文件夹</p></div>';
+    } else {
+      h += '<div class="k-list">';
+      for (var i = 0; i < LOCAL_ALBUMS.length; i++){
+        var a = LOCAL_ALBUMS[i]; if (!a) continue;
+        h += '<div class="k-row" onclick="location.hash=\'#/local/' + esc(a.id) + '\'">'
+          + '<div class="k-rcover" style="display:flex;align-items:center;justify-content:center;font-size:26px">🎧</div>'
+          + '<div class="k-rbody">'
+          + '<div class="k-tt" style="min-height:0">' + esc(a.name || "本地文件夹") + '</div>'
+          + '<div class="k-circle">' + (a.tracks || []).length + ' 首音频 · ' + (a.subs || []).length + ' 个字幕</div>'
+          + '<div class="k-chips"><span class="k-chip">本地</span>' + (a.subPick ? '<span class="k-chip sub">字幕已指定</span>' : '') + '</div>'
+          + '</div>'
+          + '<div class="loc-ops">'
+          + '<button class="loc-op" onclick="event.stopPropagation();localMoveAlbum(\'' + jsArg(a.id) + '\',-1)">▲</button>'
+          + '<button class="loc-op" onclick="event.stopPropagation();localMoveAlbum(\'' + jsArg(a.id) + '\',1)">▼</button>'
+          + '<button class="loc-op" style="color:#ffb3c8" onclick="event.stopPropagation();localRemove(\'' + jsArg(a.id) + '\')">✕</button>'
+          + '</div></div>';
+      }
+      h += '</div>';
+    }
+    $("main").innerHTML = h;
+  }
+  window.localAddFolder = function(){
+    if (!NA || !NA.pickLocalFolder){ toast("当前版本不支持选文件夹，需要新版 App"); return; }
+    if (LOCAL_UI.adding) return;
+    LOCAL_UI.adding = true;
+    if (location.hash === "#/local") renderLocal();
+    try { NA.pickLocalFolder("lf" + Date.now()); }
+    catch(e){ LOCAL_UI.adding = false; renderLocal(); toast("打不开文件夹选择器"); }
+  };
+  window.__NA.onLocalFolder = function(id, json){
+    LOCAL_UI.adding = false;
+    var d = null;
+    try { d = JSON.parse(json); } catch(e){ d = null; }
+    if (!d || !d.ok){
+      if (d && d.cancelled) toast("已取消");
+      else toast((d && d.error) || "添加失败");
+      if (location.hash === "#/local") renderLocal();
+      return;
+    }
+    var files = d.files || [];
+    var tracks = [], subs = [];
+    for (var i = 0; i < files.length; i++){
+      var f = files[i]; if (!f) continue;
+      if (f.kind === "audio"){
+        tracks.push({ uri:f.uri, name:f.name || "audio", rel:f.rel || f.name || "audio", title: localTitle(f.rel || f.name), dur:+f.dur || 0, size:+f.size || 0 });
+      } else if (f.kind === "sub"){
+        if (/^readme/i.test(f.name || "")) continue;
+        subs.push({ uri:f.uri, name:f.name || "subtitle", rel:f.rel || f.name || "subtitle" });
+      }
+    }
+    if (!tracks.length){
+      toast("这个文件夹里没有找到音频文件");
+      if (location.hash === "#/local") renderLocal();
+      return;
+    }
+    tracks.sort(function(a, b){ return String(a.rel).localeCompare(String(b.rel), undefined, { numeric:true }); });
+    subs.sort(function(a, b){ return String(a.rel).localeCompare(String(b.rel), undefined, { numeric:true }); });
+    var album = { id: "loc_" + Date.now().toString(36), name: d.name || "本地文件夹", treeUri: d.uri || "",
+                  tracks: tracks, subs: subs, subPick: "", ts: Date.now() };
+    LOCAL_ALBUMS.push(album);
+    localSave();
+    toast("已添加「" + album.name + "」：" + tracks.length + " 首音频、" + subs.length + " 个字幕");
+    if (location.hash === "#/local") renderLocal();
+  };
+  window.localRemove = function(id){
+    var idx = -1;
+    for (var i = 0; i < LOCAL_ALBUMS.length; i++) if (LOCAL_ALBUMS[i].id === id){ idx = i; break; }
+    if (idx < 0) return;
+    var nm = LOCAL_ALBUMS[idx].name || "";
+    LOCAL_ALBUMS.splice(idx, 1);
+    localSave();
+    var curT = (AP.list && AP.list[AP.idx]) || null;
+    var mine = (AP.workId === "local:" + id) || !!(curT && curT._local && curT._album === id);
+    if (mine){
+      try { if (AP.audio) AP.audio.pause(); } catch(e){}
+      AP.workId = ""; AP.list = []; AP.idx = 0;
+      amSubLoadForTrack(null);
+    }
+    toast("已移除「" + nm + "」");
+    if (location.hash === "#/local") renderLocal();
+  };
+  window.localMoveAlbum = function(id, dir){
+    var i = -1;
+    for (var k = 0; k < LOCAL_ALBUMS.length; k++) if (LOCAL_ALBUMS[k].id === id){ i = k; break; }
+    var j = i + dir;
+    if (i < 0 || j < 0 || j >= LOCAL_ALBUMS.length) return;
+    var tmp = LOCAL_ALBUMS[i]; LOCAL_ALBUMS[i] = LOCAL_ALBUMS[j]; LOCAL_ALBUMS[j] = tmp;
+    localSave(); renderLocal();
+  };
+  window.localPickSub = function(albumId, uri){
+    var a = localFind(albumId); if (!a) return;
+    a.subPick = (a.subPick === uri) ? "" : (uri || "");
+    localSave();
+    localSyncPlaying(a);
+    if (location.hash.indexOf("#/local/" + albumId) === 0) renderLocalAlbum(albumId);
+    toast(a.subPick ? "已指定字幕" : "字幕改成自动匹配");
+  };
+  function localBuildList(a){
+    var list = [];
+    for (var i = 0; i < (a.tracks || []).length; i++){
+      var t = a.tracks[i];
+      var url = "";
+      try { url = (NA && NA.localMediaUrl) ? NA.localMediaUrl(t.uri) : ""; } catch(e){ url = ""; }
+      if (!url) continue;
+      var sub = localSubForTrack(a, t);
+      list.push({ key:"loc|" + t.uri, title:t.title || t.name, url:url, dl:"", dur:(+t.dur || 0) / 1000,
+        _local:true, _subUri: sub ? sub.uri : "", _subName: sub ? sub.name : "", _album:a.id, _uri:t.uri });
+    }
+    return list;
+  }
+  window.localPlayAlbum = function(albumId){
+    var a = localFind(albumId); if (!a) return;
+    var list = localBuildList(a);
+    if (!list.length){ toast("没有可播放的音频"); return; }
+    AP.fromPl = false; PLPLAY.active = false;
+    AP.list = list; AP.workId = "local:" + a.id; AP.workTitle = a.name || "本地库"; AP.cover = "";
+    initAmAudioOnce(); amPlayIndex(0);
+  };
+  window.localPlayTrack = function(albumId, idx){
+    var a = localFind(albumId); if (!a) return;
+    var t = (a.tracks || [])[idx]; if (!t) return;
+    var list = localBuildList(a);
+    var j = -1;
+    for (var i = 0; i < list.length; i++) if (list[i]._uri === t.uri){ j = i; break; }
+    if (j < 0){ toast("这条音频没有播放地址"); return; }
+    AP.fromPl = false; PLPLAY.active = false;
+    AP.list = list; AP.workId = "local:" + a.id; AP.workTitle = a.name || "本地库"; AP.cover = "";
+    initAmAudioOnce(); amPlayIndex(j);
+  };
+  window.localMoveTrack = function(albumId, idx, dir){
+    var a = localFind(albumId); if (!a) return;
+    var j = idx + dir;
+    if (j < 0 || j >= a.tracks.length) return;
+    var tmp = a.tracks[idx]; a.tracks[idx] = a.tracks[j]; a.tracks[j] = tmp;
+    localSave(); localSyncPlaying(a);
+    if (location.hash.indexOf("#/local/" + albumId) === 0) renderLocalAlbum(albumId);
+  };
+  function localSyncPlaying(a){
+    if (!a || AP.workId !== "local:" + a.id || !AP.audio || !AP.list || !AP.list.length) return;
+    var cur = AP.list[AP.idx] || {};
+    var curUri = cur._uri || "";
+    var list = localBuildList(a);
+    if (!list.length) return;
+    var idx = 0;
+    for (var i = 0; i < list.length; i++) if (list[i]._uri === curUri){ idx = i; break; }
+    AP.list = list; AP.idx = idx;
+    var t = list[idx] || null;
+    if (t) AP.activeKey = t.key;
+    amSubLoadForTrack(t);
+    localMarkActive();
+  }
+  function localMarkActive(){
+    var tree = $("locTree"); if (!tree) return;
+    var rows = tree.querySelectorAll(".k-track");
+    var cur = AP.list && AP.list[AP.idx] ? AP.list[AP.idx] : null;
+    for (var i = 0; i < rows.length; i++){
+      var on = !!(cur && cur._local && rows[i].getAttribute("data-uri") === cur._uri);
+      if (on) rows[i].classList.add("on"); else rows[i].classList.remove("on");
+      var p = rows[i].querySelector(".k-play");
+      if (p) p.textContent = (on && AP.playing) ? "⏸" : "▶";
+    }
+  }
+  function renderLocalAlbum(id){
+    TAB = "asmr"; bodyMode("k-mode"); setTab("asmr");
+    var a = localFind(id);
+    var h = '';
+    h += '<div class="k-head" style="position:sticky;top:0">'
+      + '<button class="k-ico" onclick="location.hash=\'#/local\'">←</button>'
+      + '<div class="k-title">' + esc(a ? (a.name || "本地文件夹") : "本地库") + '</div>'
+      + '<button class="k-ico" title="添加文件夹" onclick="localAddFolder()">＋</button></div>';
+    if (!a){
+      h += '<div class="empty"><div class="big">📁</div><p>这个本地文件夹不在库里了</p></div>';
+      $("main").innerHTML = h;
+      return;
+    }
+    h += '<div class="k-pad" style="padding-top:8px;color:#8f9ab8;font-size:12px">'
+      + (a.tracks || []).length + ' 首音频 · ' + (a.subs || []).length + ' 个字幕 · 点 ▲▼ 自己排顺序</div>';
+    h += '<div class="dact" style="padding:0 12px">'
+      + '<button class="btn primary" onclick="localPlayAlbum(\'' + jsArg(a.id) + '\')">▶ 播放全部</button>'
+      + '<button class="btn" onclick="localRemove(\'' + jsArg(a.id) + '\');location.hash=\'#/local\'">✕ 移除文件夹</button>'
+      + '</div>';
+    if (a.subs && a.subs.length){
+      h += '<div class="k-pad" style="padding-top:10px;color:#bfd6ff;font-size:12px">字幕：不选就按同名自动配；点一条固定用它（再点取消）</div>';
+      h += '<div class="k-chips" style="padding:0 12px 8px">';
+      h += '<span class="k-chip' + (!a.subPick ? ' aux' : '') + '" onclick="localPickSub(\'' + jsArg(a.id) + '\',\'\')">自动匹配</span>';
+      for (var si = 0; si < a.subs.length; si++){
+        var sub = a.subs[si];
+        h += '<span class="k-chip' + (a.subPick === sub.uri ? ' aux' : '') + '" onclick="localPickSub(\'' + jsArg(a.id) + '\',\'' + jsArg(sub.uri) + '\')">' + esc(sub.rel || sub.name) + '</span>';
+      }
+      h += '</div>';
+    } else {
+      h += '<div class="k-pad" style="padding-top:10px;color:#8f9ab8;font-size:12px">这个文件夹里没有字幕文件</div>';
+    }
+    h += '<div class="k-tree" id="locTree">';
+    if (!a.tracks || !a.tracks.length){
+      h += '<div class="loadmore">没有音频</div>';
+    } else {
+      for (var i = 0; i < a.tracks.length; i++){
+        var t = a.tracks[i];
+        var sub2 = localSubForTrack(a, t);
+        var cur = AP.workId === "local:" + a.id && AP.list && AP.list[AP.idx] && AP.list[AP.idx]._uri === t.uri;
+        h += '<div class="k-track' + (cur ? ' on' : '') + '" data-uri="' + esc(t.uri) + '" onclick="localPlayTrack(\'' + jsArg(a.id) + '\',' + i + ')">'
+          + '<span class="k-play">' + (cur && AP.playing ? '⏸' : '▶') + '</span>'
+          + '<span class="k-ti">' + esc(t.title || t.name) + '</span>'
+          + (t.dur ? '<span class="k-dur">' + fmtTime(t.dur / 1000) + '</span>' : '')
+          + (sub2 ? '<span class="k-chip sub">字幕</span>' : '')
+          + '<button class="loc-op" onclick="event.stopPropagation();localMoveTrack(\'' + jsArg(a.id) + '\',' + i + ',-1)">▲</button>'
+          + '<button class="loc-op" onclick="event.stopPropagation();localMoveTrack(\'' + jsArg(a.id) + '\',' + i + ',1)">▼</button>'
+          + '</div>';
+      }
+    }
+    h += '</div>';
+    $("main").innerHTML = h;
+    localMarkActive();
+  }
+
+  /* ---- 本地库播放时在底部播放条上方显示字幕 ---- */
+  function amSubClear(){
+    AP_SUB.cues = []; AP_SUB.uri = ""; AP_SUB.name = "";
+    var el = $("amSub");
+    if (el){ el.textContent = ""; el.className = "am-sub"; }
+    document.body.classList.remove("am-sub-on");
+  }
+  function amSubLoadForTrack(t){
+    if (!t || !t._local || !t._subUri){ amSubClear(); return; }
+    var uri = t._subUri;
+    if (AP_SUB.uri === uri && AP_SUB.cues && AP_SUB.cues.length){ amSubTime(); return; }
+    var cues = LOCAL_SUB_CACHE[uri];
+    if (!cues){
+      var b64 = "";
+      try { b64 = (NA && NA.readLocalBase64) ? (NA.readLocalBase64(uri) || "") : ""; } catch(e){ b64 = ""; }
+      if (!b64){ amSubClear(); return; }
+      try {
+        var u8 = auxB64ToU8(b64);
+        var txt = decodeSub(u8);
+        var r = parseSubtitle(txt, t._subName || "subtitle");
+        cues = r.cues || [];
+      } catch(e){ cues = []; }
+      LOCAL_SUB_CACHE[uri] = cues;
+    }
+    if (!cues || !cues.length){ amSubClear(); return; }
+    AP_SUB.cues = cues; AP_SUB.uri = uri; AP_SUB.name = t._subName || "";
+    amSubTime();
+  }
+  function amSubTime(){
+    var el = $("amSub"); if (!el) return;
+    var a = AP.audio;
+    if (!a || !AP_SUB.cues.length){
+      if (el.textContent) el.textContent = "";
+      if (el.className !== "am-sub") el.className = "am-sub";
+      document.body.classList.remove("am-sub-on");
+      return;
+    }
+    var t = a.currentTime || 0, found = null;
+    var cues = AP_SUB.cues;
+    for (var i = 0; i < cues.length; i++){ if (t >= cues[i].s && t < cues[i].e){ found = cues[i]; break; } }
+    var txt = found ? (found.t || "") : "";
+    if (el.textContent !== txt) el.textContent = txt;
+    if (txt){ if (el.className !== "am-sub on") el.className = "am-sub on"; document.body.classList.add("am-sub-on"); }
+    else { if (el.className !== "am-sub") el.className = "am-sub"; document.body.classList.remove("am-sub-on"); }
   }
 
   /* ====================================================== 搜索 */
@@ -3765,6 +4349,7 @@
     h += '<div class="brand-row"><div><div class="brand" style="font-size:17px">我的</div>'
       + '<div class="brand-sub">歌单 · 历史 · 网站登录 · 同步 · 设置</div></div></div>';
     h += '<div class="setrow" onclick="location.hash=\'#/pl\'">播放歌单<small>' + PLS.length + ' 个 · 自己配的视频 / 音声单</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="location.hash=\'#/local\'">本地库<small>' + LOCAL_ALBUMS.length + ' 个文件夹 · 本地音频 + 字幕，可自定义排序</small><span style="color:#8b93a6">›</span></div>';
     h += '<div class="setrow" onclick="openSiteLogin()">网站登录<small>登录 iwara / hanime1 / 18comic / asmr.one，App 内共用登录状态</small><span style="color:#8b93a6">›</span></div>';
     h += '<div class="setrow" onclick="openSync()">云同步<small>' + esc(syncRowLabel()) + '</small><span style="color:#8b93a6">›</span></div>';
     h += '<div class="sec-tt" style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="toggleHis()">观看历史<small>' + HIS.length + ' 条</small><span style="margin-left:auto;color:#8b93a6;font-size:11.5px;font-weight:400">' + (SET.hisOpen ? "收起 ▴" : "展开 ▾") + '</span></div>';
@@ -3800,7 +4385,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.13 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.14 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -3837,7 +4422,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.13 · iwara / hanime1 / 18comic / asmr.one + 6 辅助站"); };
+  window.showAbout = function(){ toast("selene 2.14 · iwara / hanime1 / 18comic / asmr.one + 6 辅助站 + 本地库"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
