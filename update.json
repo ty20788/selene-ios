@@ -1,6 +1,6 @@
 {
-  "versionCode": 17,
-  "versionName": "2.15",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.15/selene-2.15.apk",
-  "notes": "2.15 更新：\n· ASMR 辅助站作品取消每站 3 条 / 每页 18 条上限，一页返回多少就全部混进主页\n· 辅助站作品存进主页作品池（重启也在），只有 asmr.one 收录了该 RJ 才移除；asmr.one 查询失败不再误藏\n· asmr.one 到底后继续上滑或点「加载更多辅助站」还能拉辅助站下一页，重复页自动停止\n· 修复「加载更多 / 重试」按钮未挂到 window 导致点击报 ReferenceError\n· 辅助站详情补全改为并发队列，卡片重绘合并，几十部同时进来更流畅"
+  "versionCode": 18,
+  "versionName": "2.16",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.16/selene-2.16.apk",
+  "notes": "2.16 更新：\n· 辅助站真正全量：去掉六个适配器每站每页 12 条的上限；主页自动往后拉辅助站页（最多 6 页 / 200 部），不用刷新\n· 辅助站作品立即显示，asmr.one 有没有挪到后台核对队列，查到有才移除\n· 修复系统返回直接退出：Android 13+ 注册 OnBackInvokedCallback，先关弹窗/面板、按页内历史回退，最后才退出\n· 新增音频播放进度记忆：退出或杀进程后重开，冷启动恢复底部播放条与上次断点（本地音频自动重建代理地址）"
 }
