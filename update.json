@@ -1,6 +1,6 @@
 {
-  "versionCode": 14,
-  "versionName": "2.12",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.12/selene-2.12.apk",
-  "notes": "2.12 更新：\n· 修复视频板块看久了特别卡顿：滑到底加载下一页时只追加新卡片，不再重建整个列表\n· 列表设了上限、卡片 HTML 缓存、加载条单独更新\n· 修复音量超频用过的旧视频音频节点没断开导致的内存/卡顿累积"
+  "versionCode": 15,
+  "versionName": "2.13",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.13/selene-2.13.apk",
+  "notes": "2.13 更新：\n· ASMR 板块新增 6 个辅助站（hentaiasmr.moe / asmrhentai.net / asmr18.fans / jasmr.net / japaneseasmr.com / asmrmoon.com）自动补全\n· asmr.one 没有的、带 RJ 号的音频才会补进来；优先拆好的分轨音频\n· 辅助站作品点进去一样能播放、收藏、加歌单；排序面板可开关补全"
 }
