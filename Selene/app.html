@@ -628,10 +628,10 @@
   var AS   = { q:"", sort:"release", sub:"0", page:1, pageSize:30, items:[], loading:false, done:false,
                err:"", ran:false, searchOpen:false, sortOpen:false, view:"grid",
                auxItems:[], auxBusy:false, auxDone:false, auxNote:"", auxGen:0, lastPage:1,
-               auxPage:0, auxQueued:0, auxMore:false };
+               auxPage:0, auxQueued:0, auxMore:false, auxAutoPages:0 };
   var AW   = { id:null, data:null, tracks:[], tree:[], loading:false, err:"", challenge:false, open:{}, active:"" };
   var AC   = { id:null, name:"", items:[], page:1, loading:false, done:false, err:"", total:0, ran:false, pending:0 };
-  var AP   = { audio:null, list:[], idx:0, playing:false, workId:null, workTitle:"", cover:"", seekDrag:false, fromPl:false };
+  var AP   = { audio:null, list:[], idx:0, playing:false, workId:null, workTitle:"", cover:"", seekDrag:false, fromPl:false, resumePos:0, curPosKey:"", switching:false };
   var AM_OC = {};   // 原版社团缓存：workId / 原版 id -> {id,name}
   var FAV  = kv("fav", []);
   var FCOL = kv("fcol", []);      // 收藏集 [{id,name,ts}]
@@ -656,6 +656,8 @@
   var syncSeq = 0, syncPending = {};
   var POS_MEM = {};   // 页面的滚动位置记忆：去详情/搜索等子页面前记下，返回时恢复
   var prevHash = "";
+  var NAV_STACK = [];
+  var NAV_SUPPRESS = false;
   var TAB = "video";
   var PENDING_UPD = null;
 
@@ -935,8 +937,17 @@
     if (wasWatch && !nowWatch){
       leaveWatch();
     }
-    if (oldHash && oldHash !== h && isDeepHash(h)){
-      POS_MEM[oldHash] = window.scrollY || 0;   // 进详情 / 搜索等子页面之前，记下离开页面的滚动位置
+    if (oldHash && oldHash !== h){
+      if (NAV_SUPPRESS) NAV_SUPPRESS = false;
+      else {
+        NAV_STACK.push(oldHash);
+        if (NAV_STACK.length > 80) NAV_STACK.shift();
+      }
+      if (isDeepHash(h)){
+        POS_MEM[oldHash] = window.scrollY || 0;   // 进详情 / 搜索等子页面之前，记下离开页面的滚动位置
+      }
+    } else if (NAV_SUPPRESS){
+      NAV_SUPPRESS = false;
     }
     prevHash = h;
 
@@ -1021,6 +1032,43 @@
     posRestore(hp);
   }
   window.addEventListener("hashchange", function(){ try { route(); } catch(e){ console.log(e); } });
+
+  /* ---- 系统返回键（由 Android 原生调进来）：先关弹窗/面板，再按页内历史后退，最后才退出 ---- */
+  window.__handleBack = function(){
+    try {
+      var modals = document.querySelectorAll(".modal.show");
+      if (modals.length){
+        var m = modals[modals.length - 1];
+        var id = m.id || "";
+        if (id === "updModal" && window.hideUpdate) window.hideUpdate();
+        else if (id === "favPickModal" && window.favPickClose) window.favPickClose();
+        else if (id === "plPickModal" && window.plPickClose) window.plPickClose();
+        else if (id === "siteLoginModal" && window.closeSiteLogin) window.closeSiteLogin();
+        else if (id === "syncModal" && window.closeSync) window.closeSync();
+        else if (id === "nameModal" && window.closeNameModal) window.closeNameModal();
+        else m.className = "modal";
+        return true;
+      }
+      if (document.getElementById("asmrBody") && (AS.searchOpen || AS.sortOpen)){
+        AS.searchOpen = false; AS.sortOpen = false;
+        renderAsmr();
+        return true;
+      }
+      var cur = location.hash || "#/video";
+      if (NAV_STACK.length){
+        var prev = NAV_STACK.pop();
+        NAV_SUPPRESS = true;
+        location.hash = prev || "#/video";
+        return true;
+      }
+      if (cur !== "#/video" && cur !== "#/"){
+        NAV_SUPPRESS = true;
+        location.hash = "#/video";
+        return true;
+      }
+      return false;
+    } catch(e){ return false; }
+  };
 
   window.__APP = {
     route: function(r){
@@ -1858,7 +1906,27 @@
       AS.auxQueued--;
       AS.auxPage = (AS.auxPage || 0) + 1;
       auxFill(AS.auxPage);
+      return;
     }
+    auxAutoContinue(gen);
+  }
+  var AUX_AUTO_PAGES = 6, AUX_AUTO_TARGET = 200, AUX_AUTO_DONE = false;
+  function auxAutoContinue(gen){
+    if (gen !== AS.auxGen) return;
+    if (SET.asmrAux === false || !asmrHomeScope() || AUX_AUTO_DONE || !AS.auxMore) return;
+    if (AS.auxQueued > 0) return;
+    if ((AS.auxAutoPages || 0) >= AUX_AUTO_PAGES || AUX_POOL.length >= AUX_AUTO_TARGET){
+      AUX_AUTO_DONE = true;
+      return;
+    }
+    AS.auxAutoPages = (AS.auxAutoPages || 0) + 1;
+    setTimeout(function(){
+      if (gen !== AS.auxGen || SET.asmrAux === false || !asmrHomeScope()) return;
+      if (AS.auxBusy || AS.auxQueued > 0) return;
+      if (!AS.auxMore || AUX_AUTO_DONE) return;
+      AS.auxPage = (AS.auxPage || 0) + 1;
+      auxFill(AS.auxPage);
+    }, 300);
   }
   function loadAsmr(reset){
     var st = AS;
@@ -1871,7 +1939,7 @@
     if (reset){
       st.page = 1; st.items = []; st.done = false; st.err = "";
       st.auxGen++; st.auxBusy = false; st.auxDone = false; st.auxNote = "";
-      st.auxPage = 0; st.auxQueued = 0; st.auxMore = false;
+      st.auxPage = 0; st.auxQueued = 0; st.auxMore = false; st.auxAutoPages = 0;
       AUX_SITE_DONE = {}; AUX_SITE_SIG = {};
       if (asmrHomeScope()){
         auxPoolLoad();
@@ -2160,26 +2228,187 @@
   window.retryAsmrCircle = function(){ if (AC.id) acLoadFirst(AC.id); };
 
   /* ---- ASMR 播放器（kikoeru 底部播放条） ---- */
+  /* ---- 音频播放进度记忆（杀掉 App 再开也保留） ---- */
+  var AM_POS = kv("amPos", {});
+  if (!AM_POS || typeof AM_POS !== "object" || Object.prototype.toString.call(AM_POS) === "[object Array]") AM_POS = {};
+  var AM_POS_SAVE_T = 0, AM_LAST_SAVE_T = 0;
+  function amCurTrack(){ return (AP.list && AP.list[AP.idx]) || null; }
+  function amKeyFor(w, t){
+    return String(w || "") + "|" + String(t && (t.key || t._uri || t.url || t.title) || "");
+  }
+  function amTrackKey(t){
+    if (!t) return "";
+    return amKeyFor(AP.workId, t);
+  }
+  function amGetPos(t){
+    if (!t) return 0;
+    var r = AM_POS[amTrackKey(t)];
+    return r && +r.p > 0 ? +r.p : 0;
+  }
+  function amTrimPos(){
+    var ks = Object.keys(AM_POS);
+    if (ks.length <= 400) return;
+    ks.sort(function(a, b){ return ((AM_POS[a] && AM_POS[a].t) || 0) - ((AM_POS[b] && AM_POS[b].t) || 0); });
+    var drop = ks.length - 400;
+    for (var i = 0; i < drop; i++) delete AM_POS[ks[i]];
+  }
+  function amRecordKey(k, pos, dur, clear){
+    if (!k || k === "|") return;
+    if (clear || !(pos > 0.5)) delete AM_POS[k];
+    else AM_POS[k] = { p: Math.round(pos * 10) / 10, d: Math.round((dur || 0) * 10) / 10, t: Date.now() };
+    amTrimPos();
+    if (!AM_POS_SAVE_T){
+      AM_POS_SAVE_T = setTimeout(function(){ AM_POS_SAVE_T = 0; try { saveKV("amPos", AM_POS); } catch(e){} }, 1200);
+    }
+  }
+  function amRecordPos(t, pos, dur, clear){
+    if (!t) return;
+    amRecordKey(amTrackKey(t), pos, dur, clear);
+  }
+  function amSavePosNow(){
+    if (AM_POS_SAVE_T){ clearTimeout(AM_POS_SAVE_T); AM_POS_SAVE_T = 0; }
+    try { saveKV("amPos", AM_POS); } catch(e){}
+  }
+  function amSaveCurrent(force){
+    var a = AP.audio, t = amCurTrack();
+    if (!a || !t || !a.src || !AP.curPosKey) return;
+    if (AP.switching && a.readyState < 1) return;
+    var d = isFinite(a.duration) ? a.duration : (t.dur || 0);
+    amRecordKey(AP.curPosKey, a.currentTime || 0, d, false);
+    if (force) amSavePosNow();
+  }
+  function amSaveLast(immediate){
+    function doSave(){
+      var a = AP.audio, t = amCurTrack();
+      if (!a || !t) return;
+      if (AP.switching && a.readyState < 1) return;
+      var arr = [], src = AP.list || [];
+      if (src.length <= 400){
+        for (var i = 0; i < src.length; i++){
+          var x = src[i]; if (!x) continue;
+          arr.push({
+            key: x.key || "", title: x.title || "", url: x._local ? "" : (x.url || ""),
+            dl: x._local ? "" : (x.dl || ""), dur: x.dur || 0,
+            _local: !!x._local, _album: x._album || "", _uri: x._uri || "",
+            _subUri: x._subUri || "", _subName: x._subName || ""
+          });
+        }
+      } else {
+        arr.push({ key: t.key || "", title: t.title || "", url: t._local ? "" : (t.url || ""), dl: "", dur: t.dur || 0,
+          _local: !!t._local, _album: t._album || "", _uri: t._uri || "", _subUri: t._subUri || "", _subName: t._subName || "" });
+      }
+      try {
+        saveKV("amLast", {
+          workId: AP.workId || "", workTitle: AP.workTitle || "", cover: AP.cover || "",
+          idx: (src.length <= 400) ? AP.idx : 0, pos: a.currentTime || 0,
+          dur: isFinite(a.duration) ? a.duration : 0, list: arr, ts: Date.now()
+        });
+      } catch(e){}
+    }
+    if (immediate){
+      if (AM_LAST_SAVE_T){ clearTimeout(AM_LAST_SAVE_T); AM_LAST_SAVE_T = 0; }
+      doSave();
+    } else if (!AM_LAST_SAVE_T){
+      AM_LAST_SAVE_T = setTimeout(function(){ AM_LAST_SAVE_T = 0; doSave(); }, 2500);
+    }
+  }
+  function amFixRestoredUrl(u){
+    if (!u) return "";
+    var m = /^https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/[^?#]*\?[^#]*\bu=([^&]+)/.exec(u);
+    if (m && NA && NA.mediaUrl){
+      try { var orig = decodeURIComponent(m[1]); return NA.mediaUrl(orig) || orig; } catch(e){}
+    }
+    return u;
+  }
+  function amRestoreLast(){
+    var st = kv("amLast", null);
+    if (!st || !Array.isArray(st.list) || !st.list.length) return;
+    var list = [], oldIdx = +st.idx || 0, wantKey = (st.list[oldIdx] && st.list[oldIdx].key) || "";
+    for (var i = 0; i < st.list.length; i++){
+      var r = st.list[i]; if (!r) continue;
+      var nt = { key: r.key || ("t" + i), title: r.title || "", url: "", dl: r.dl || "", dur: +r.dur || 0 };
+      if (r._local){
+        if (!r._uri || !NA || !NA.localMediaUrl) continue;
+        if (r._album && !localFind(r._album)) continue;
+        try { nt.url = NA.localMediaUrl(r._uri) || ""; } catch(e){ nt.url = ""; }
+        if (!nt.url) continue;
+        nt._local = true; nt._album = r._album || ""; nt._uri = r._uri;
+        nt._subUri = r._subUri || ""; nt._subName = r._subName || "";
+      } else {
+        nt.url = amFixRestoredUrl(r.url || "");
+        if (!nt.url) continue;
+      }
+      list.push(nt);
+    }
+    if (!list.length) return;
+    var idx = 0;
+    for (var j = 0; j < list.length; j++) if (list[j].key === wantKey){ idx = j; break; }
+    initAmAudioOnce();
+    var a = AP.audio; if (!a) return;
+    AP.list = list; AP.idx = idx; AP.workId = st.workId || null; AP.workTitle = st.workTitle || "";
+    AP.cover = st.cover || ""; AP.fromPl = false; AP.playing = false; AP.activeKey = list[idx].key;
+    AP.resumePos = +st.pos || amGetPos(list[idx]);
+    AP.curPosKey = amKeyFor(AP.workId, list[idx]);
+    AP.switching = true;
+    var t = list[idx];
+    try { a.src = t.url; a.load(); } catch(e){}
+    amPlayerShow(t);
+    amSubLoadForTrack(t);
+    localMarkActive();
+  }
+  window.__flushMediaState = function(){
+    try { amSaveCurrent(true); amSaveLast(true); } catch(e){}
+  };
+
   function initAmAudioOnce(){
     if (AP.audio) return;
     var a = $("amAudio"); if (!a) return;
     AP.audio = a;
-    a.addEventListener("timeupdate", function(){ if (!AP.seekDrag) amPlayerTime(); amSubTime(); });
-    a.addEventListener("ended", function(){ AP.playing = false; amNext(); });
+    a.addEventListener("timeupdate", function(){
+      if (!AP.seekDrag) amPlayerTime();
+      amSubTime();
+      if (AP.switching) return;
+      if (!a.paused) amSaveCurrent(false);
+      amSaveLast(false);
+    });
+    a.addEventListener("ended", function(){
+      AP.playing = false;
+      if (AP.curPosKey) amRecordKey(AP.curPosKey, 0, 0, true);
+      AP.curPosKey = "";
+      amSavePosNow(); amSaveLast(true);
+      amNext();
+    });
     a.addEventListener("play", function(){
       AP.playing = true; amKeepAlive(true); amPlayerRefresh();
       var tr = $("amTree"); if (tr) tr.innerHTML = amTreeHtml(AW.tree || [], 0);
+      if (!AP.switching) amSaveLast(false);
     });
     a.addEventListener("pause", function(){
       AP.playing = false; amKeepAlive(false); amPlayerRefresh();
       var tr = $("amTree"); if (tr) tr.innerHTML = amTreeHtml(AW.tree || [], 0);
+      if (!AP.switching && a.readyState >= 1){ amSaveCurrent(true); amSaveLast(true); }
     });
     a.addEventListener("error", function(){
       try { console.log("amAudio error " + (a.error && a.error.code) + " " + (a.error && a.error.message)); } catch(e){}
-      AP.playing = false; amPlayerRefresh();
+      AP.playing = false; AP.switching = false; amPlayerRefresh();
       toast("音频加载失败，换一条试试（code " + (a.error && a.error.code) + "）");
     });
-    a.addEventListener("loadedmetadata", function(){ amPlayerRefresh(); });
+    a.addEventListener("loadedmetadata", function(){
+      var t = amCurTrack();
+      var rp = AP.resumePos || 0;
+      if (rp > 1 && (!isFinite(a.duration) || rp < a.duration - 1)){
+        try { a.currentTime = rp; toast("从上次 " + fmtTime(rp) + " 继续"); } catch(e){}
+      } else if (rp > 0 && t && AP.curPosKey){
+        amRecordKey(AP.curPosKey, 0, 0, true);
+      }
+      AP.switching = false;
+      AP.resumePos = 0;
+      amPlayerRefresh();
+      amSaveLast(false);
+    });
+    a.addEventListener("seeked", function(){
+      if (!AP.switching){ amSaveCurrent(false); amSaveLast(false); }
+    });
     var sk = $("amSeek");
     if (sk){
       sk.addEventListener("input", function(){
@@ -2250,8 +2479,14 @@
     initAmAudioOnce();
     var a = AP.audio, t = AP.list[i];
     if (!a || !t || !t.url){ toast("这条音轨没有播放地址"); return; }
+    if (a.src && AP.curPosKey && a.readyState >= 1) amSaveCurrent(true);
+    AP.switching = true;
     AP.idx = i; AP.activeKey = t.key;
     if (AP.workId === AW.id) AW.active = t.key;
+    AP.resumePos = amGetPos(t);
+    AP.curPosKey = amKeyFor(AP.workId, t);
+    var wkKey = AP.curPosKey;
+    setTimeout(function(){ if (AP.curPosKey === wkKey) AP.switching = false; }, 4000);
     a.src = t.url;
     try { a.load(); } catch(e){}
     try { console.log("amPlayIndex " + i + " " + t.title + " -> " + String(t.url).slice(0, 80)); } catch(e){}
@@ -2263,6 +2498,19 @@
     amPlayerShow(t);
     amSubLoadForTrack(t);
     var tr = $("amTree"); if (tr) tr.innerHTML = amTreeHtml(AW.tree || [], 0);
+    localMarkActive();
+  }
+  function amPlayerHide(){
+    try { if (AP.audio){ AP.audio.pause(); AP.audio.removeAttribute("src"); AP.audio.load(); } } catch(e){}
+    AP.playing = false; AP.workId = ""; AP.workTitle = ""; AP.cover = "";
+    AP.list = []; AP.idx = 0; AP.curPosKey = ""; AP.resumePos = 0; AP.switching = false; AP.activeKey = "";
+    var box = $("amPlayer"); if (box) box.className = "";
+    document.body.classList.remove("am-playing");
+    var cov = $("amCover"); if (cov){ cov.removeAttribute("src"); cov.style.display = "none"; }
+    var pl = $("amPlay"); if (pl) pl.textContent = "▶";
+    amSubLoadForTrack(null);
+    try { saveKV("amLast", null); } catch(e){}
+    try { amKeepAlive(false); } catch(e){}
     localMarkActive();
   }
   function amPlayerShow(t){
@@ -2538,7 +2786,6 @@
             release: auxDateToStr(p.date), url: p.link || "", desc: hdesc,
             circle: hcircle, tags: htags, cv: wt.cv
           }));
-          if (out.length >= 12) break;
         }
       }
       cb(out);
@@ -2630,7 +2877,6 @@
           var x = works[i]; if (!x || !x.a) continue;
           var rj = auxRj(x.a); if (!rj) continue;
           out.push(auxItem("ah", rj, String(x.b || "").trim() || rj, "", { circle: x.c || "" }));
-          if (out.length >= 12) break;
         }
       }
       cb(out);
@@ -2686,7 +2932,6 @@
             release: auxDateToStr(p.date_gmt), url: p.link || "", desc: adesc,
             circle: wt.circle, tags: wt.tags.slice(0, 12), cv: wt.cv
           }));
-          if (out.length >= 12) break;
         }
       }
       cb(out);
@@ -2856,7 +3101,6 @@
           out.push(auxItem("ja", rj, auxJaTitle(x.title) || rj, cover, {
             hasSub: !!x.subtitled, circle: auxJaCircleName(x.circle), tags: auxJaTagNames(x.tags)
           }));
-          if (out.length >= 12) break;
         }
       }
       cb(out);
@@ -2929,7 +3173,6 @@
           out.push(auxItem("jpa", rj, title || rj, cover, {
             url:href, release:jrelease, desc:jex, circle:jcircle, tags:jtags, cv:jcv
           }));
-          if (out.length >= 12) break;
         }
       }
       cb(out, st);
@@ -3071,7 +3314,6 @@
           out.push(auxItem("moon", w.rj, w.title, auxDlsiteCover(w.rj), {
             path: w.path, single: w.single, sign: w.sign, url:"https://asmrmoon.com/", circle: w.circle || ""
           }));
-          if (out.length >= 12) break;
         }
       }
       cb(out);
@@ -3309,6 +3551,43 @@
     }
     if (changed){ auxPoolDirty(); auxRenderSoon(); }
   }
+  var AUX_VERIFY_Q = [], AUX_VERIFY_RUN = 0;
+  function auxVerifyQueue(it, gen, force){
+    if (!it || it._rvq) return;
+    it._rvq = true;
+    AUX_VERIFY_Q.push([it, gen, !!force]);
+    auxVerifyPump();
+  }
+  function auxVerifyPump(){
+    while (AUX_VERIFY_RUN < 4 && AUX_VERIFY_Q.length){
+      var job = AUX_VERIFY_Q.shift();
+      var it = job[0];
+      if (!it) continue;
+      AUX_VERIFY_RUN++;
+      (function(it, gen, force){
+        var finished = false, tmr = 0;
+        function done(has){
+          if (finished) return;
+          finished = true;
+          if (tmr) clearTimeout(tmr);
+          it._rvq = false;
+          AUX_VERIFY_RUN--;
+          if (has === true){
+            auxRemoveItemByRj(it.rj);
+          } else if (has === false){
+            it._chkAt = Date.now();
+            auxPoolDirty();
+            if (gen === AS.auxGen && asmrHomeScope()) auxRenderSoon();
+          }
+          auxVerifyPump();
+        }
+        tmr = setTimeout(function(){ done(null); }, 12000);
+        try {
+          auxHasOnOne(it.rj, function(has){ done(has); }, force);
+        } catch(e){ done(null); }
+      })(it, job[1], job[2]);
+    }
+  }
   function auxPoolRevalidate(gen){
     if (SET.asmrAux === false) return;
     auxPoolLoad();
@@ -3325,30 +3604,7 @@
     if (!list.length) return;
     list.sort(function(a, b){ return (a._chkAt || 0) - (b._chkAt || 0); });
     if (list.length > 200) list = list.slice(0, 200);
-    var idx = 0, active = 0;
-    function pump(){
-      while (active < 2 && idx < list.length){
-        var it = list[idx++];
-        it._rvq = true; active++;
-        (function(it){
-          auxHasOnOne(it.rj, function(has){
-            active--;
-            it._rvq = false;
-            if (has === true){
-              auxRemoveItemByRj(it.rj);
-            } else if (has === false){
-              it._chkAt = Date.now();
-              auxPoolDirty();
-            }
-            if (active === 0 && idx >= list.length){
-              auxPoolDirty();
-              if (gen === AS.auxGen && asmrHomeScope()) auxRenderSoon();
-            } else pump();
-          }, true);
-        })(it);
-      }
-    }
-    pump();
+    for (var j = 0; j < list.length; j++) auxVerifyQueue(list[j], gen, true);
   }
   function auxFill(page){
     if (SET.asmrAux === false){ AS.auxBusy = false; AS.auxDone = true; AS.auxMore = false; return; }
@@ -3511,47 +3767,31 @@
         cand.push(it);
       }
     }
-    AS.auxBusy = true;
-    var next = 0, running = 0, added = 0, finished = false;
-    function finish(){
-      if (finished) return;
-      finished = true;
-      AS.auxBusy = false; AS.auxDone = true;
-      AS.auxMore = !!morePages;
-      AS.auxNote = (!morePages && !added) ? "辅助站这次没有补到新作品" : "";
-      auxPoolDirty();
-      renderAsmrBody();
-      auxAfterPage(gen);
-    }
-    function addItem(it, has){
-      if (has === true) return;
+    // 先显示出来，asmr.one 有没有放到后台队列里核对；查到「有」再拿掉（查不到就留着）
+    var added = 0;
+    for (var c = 0; c < cand.length; c++){
+      var it = cand[c];
+      var rr = String(it.rj).toUpperCase();
+      if (AUX_HAS[rr] === true) continue;
+      var dup = false;
       for (var k = 0; k < AS.auxItems.length; k++){
-        if (AS.auxItems[k] && AS.auxItems[k].rj === it.rj) return;
+        if (AS.auxItems[k] && String(AS.auxItems[k].rj || "").toUpperCase() === rr){ dup = true; break; }
       }
-      it._chkAt = (has === false) ? Date.now() : 0;
+      if (dup) continue;
+      var known = Object.prototype.hasOwnProperty.call(AUX_HAS, rr);
+      it._chkAt = (known && AUX_HAS[rr] === false) ? Date.now() : 0;
       it._poolTs = Date.now();
       AS.auxItems.push(it);
       added++;
+      if (!known) auxVerifyQueue(it, gen, true);
       auxEnrichQueue(it, gen);
-      auxRenderSoon();
     }
-    function pump(){
-      while (running < 4 && next < cand.length){
-        var it = cand[next++];
-        running++;
-        (function(it){
-          auxHasOnOne(it.rj, function(has){
-            running--;
-            if (gen !== AS.auxGen) return;
-            addItem(it, has);
-            if (running === 0 && next >= cand.length) finish();
-            else pump();
-          });
-        })(it);
-      }
-      if (cand.length === 0) finish();
-    }
-    pump();
+    AS.auxBusy = false; AS.auxDone = true;
+    AS.auxMore = !!morePages;
+    AS.auxNote = (!morePages && !added) ? "辅助站这次没有补到新作品" : "";
+    auxPoolDirty();
+    renderAsmrBody();
+    auxAfterPage(gen);
   }
   window.setAsmrAux = function(k){
     var v = (k === "1");
@@ -3750,9 +3990,11 @@
     var curT = (AP.list && AP.list[AP.idx]) || null;
     var mine = (AP.workId === "local:" + id) || !!(curT && curT._local && curT._album === id);
     if (mine){
-      try { if (AP.audio) AP.audio.pause(); } catch(e){}
-      AP.workId = ""; AP.list = []; AP.idx = 0;
-      amSubLoadForTrack(null);
+      amPlayerHide();
+      for (var pk in AM_POS){
+        if (String(pk).indexOf("local:" + id + "|") === 0) delete AM_POS[pk];
+      }
+      amSavePosNow();
     }
     toast("已移除「" + nm + "」");
     if (location.hash === "#/local") renderLocal();
@@ -4643,7 +4885,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.15 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.16 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -4680,7 +4922,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.15 · iwara / hanime1 / 18comic / asmr.one + 6 辅助站全量 + 本地库"); };
+  window.showAbout = function(){ toast("selene 2.16 · 视频 / 漫画 / ASMR 全量辅助 + 播放进度记忆"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
@@ -5082,6 +5324,7 @@
 
   window.goBackView = function(){
     try { saveProgress(true); } catch(e){}
+    try { if (window.__handleBack && window.__handleBack()) return; } catch(e){}
     if (history.length > 1) history.back();
     else location.hash = "#/video";
   };
@@ -6089,6 +6332,13 @@
     if (inp) inp.addEventListener("keydown", function(e){ if (e.key === "Enter" || e.keyCode === 13) nameOk(); });
   })();
   initAmAudioOnce();
+  amRestoreLast();
+  document.addEventListener("visibilitychange", function(){
+    if (document.hidden && window.__flushMediaState) window.__flushMediaState();
+  });
+  window.addEventListener("pagehide", function(){
+    if (window.__flushMediaState) window.__flushMediaState();
+  });
   if (!location.hash) location.hash = "#/video";
   route();
   if (SYNCCFG.token && SYNCCFG.auto){
