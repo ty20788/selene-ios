@@ -1,6 +1,6 @@
 {
-  "versionCode": 15,
-  "versionName": "2.13",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.13/selene-2.13.apk",
-  "notes": "2.13 更新：\n· ASMR 板块新增 6 个辅助站（hentaiasmr.moe / asmrhentai.net / asmr18.fans / jasmr.net / japaneseasmr.com / asmrmoon.com）自动补全\n· asmr.one 没有的、带 RJ 号的音频才会补进来；优先拆好的分轨音频\n· 辅助站作品点进去一样能播放、收藏、加歌单；排序面板可开关补全"
+  "versionCode": 16,
+  "versionName": "2.14",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.14/selene-2.14.apk",
+  "notes": "2.14 更新：\n· ASMR 辅助站补进来的音频直接并入主页，默认按发布时间倒序混排\n· 辅助站补的作品补上介绍：社团、日期、CV、标签、简介（列表先抓 + 详情再补 + 卡片两行简介 + 详情「介绍」块）\n· 新增本地库：选手机文件夹，递归读音频和字幕，可自定义排序（专辑 / 曲目 ▲▼）\n· 本地库播放通过本机代理流式读，同名字幕自动配对或在专辑页手动指定；播放时在播放条上方显示字幕"
 }
