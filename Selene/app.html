@@ -384,6 +384,7 @@
     color:#b6cdf9;border:1px solid rgba(143,183,255,.20);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .k-chip.lang{background:rgba(90,200,160,.14);color:#a9ecd0;border-color:rgba(90,200,160,.25)}
   .k-chip.sub{background:rgba(120,170,255,.14);color:#b9d4ff;border-color:rgba(120,170,255,.28)}
+  .k-chip.aux{background:rgba(255,180,90,.14);color:#ffd8a8;border-color:rgba(255,180,90,.28)}
   .k-list{display:flex;flex-direction:column;padding:2px 0 8px}
   .k-row{display:flex;gap:10px;padding:8px 12px;align-items:center}
   .k-row:active{background:rgba(190,205,255,.06)}
@@ -614,7 +615,8 @@
   var RD   = { id:null, data:null, loading:false, err:"", challenge:false, album:null };
   /* ---- ASMR 板块（kikoeru 风 · 独立状态） ---- */
   var AS   = { q:"", sort:"release", sub:"0", page:1, pageSize:30, items:[], loading:false, done:false,
-               err:"", ran:false, searchOpen:false, sortOpen:false, view:"grid" };
+               err:"", ran:false, searchOpen:false, sortOpen:false, view:"grid",
+               auxItems:[], auxBusy:false, auxDone:false, auxNote:"", auxGen:0, lastPage:1 };
   var AW   = { id:null, data:null, tracks:[], tree:[], loading:false, err:"", challenge:false, open:{}, active:"" };
   var AC   = { id:null, name:"", items:[], page:1, loading:false, done:false, err:"", total:0, ran:false, pending:0 };
   var AP   = { audio:null, list:[], idx:0, playing:false, workId:null, workTitle:"", cover:"", seekDrag:false, fromPl:false };
@@ -629,6 +631,7 @@
   var SET  = kv("set", { autoplay:true });
   if (SET.hisOpen == null) SET.hisOpen = false;
   if (!SET.tagMode) SET.tagMode = "single";
+  if (SET.asmrAux == null) SET.asmrAux = true;
   /* ---- 云同步（GitHub 登录 · 私有仓库 selene-sync） ---- */
   var SYNCCFG = kv("sync", { token:"", login:"", lastSync:0, auto:true });
   if (SYNCCFG.auto == null) SYNCCFG.auto = true;
@@ -972,7 +975,7 @@
     if (h.indexOf("#/asmr") === 0){
       TAB = "asmr"; bodyMode("k-mode"); setTab("asmr");
       if (h === "#/asmr/tags"){ renderAsmrTags(); posRestore(posTake(h)); return; }
-      var aw = h.match(/^#\/asmr\/work\/(\d+)/);
+      var aw = h.match(/^#\/asmr\/work\/([^\/?#]+)/);
       if (aw){ renderAsmrWork(aw[1]); window.scrollTo(0, 0); return; }
       var ac = h.match(/^#\/asmr\/circle\/(\d+)/);
       if (ac){
@@ -1062,7 +1065,7 @@
     var out = '<div class="vcard" data-src="' + s + '" data-id="' + esc(it.id) + '"'
       + ' onclick="openWatch(this.getAttribute(\'data-src\'),this.getAttribute(\'data-id\'))">'
       + '<div class="thumb">'
-      + (it.cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(it.cover) + '">' : "")
+      + (it.cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(s === "am" ? auxMedia(it.cover) : it.cover) + '">' : "")
       + left
       + (it.dur ? '<span class="dur">' + esc(it.dur) + '</span>' : "")
       + (opts && opts.favPicker ? '<button class="fmv" onclick="event.stopPropagation();favPickOpen(\'' + s + '\',\'' + jsArg(it.id) + '\')">⋯</button>' : "")
@@ -1621,7 +1624,35 @@
     if (!it || !it.circleId) return;
     location.hash = "#/asmr/circle/" + it.circleId;
   };
+  function auxCardHtml(it){
+    var badges = '<span class="k-chip aux">' + esc((AUX_BY[it.aux] || {}).name || it.aux) + '</span>'
+      + '<span class="k-chip aux">' + esc(it.rj) + '</span>'
+      + (it.hasSub ? '<span class="k-chip sub">字幕</span>' : '');
+    return '<div class="k-card" onclick="location.hash=\'#/asmr/work/' + esc(it.id) + '\'">'
+      + '<div class="k-cover">' + (it.cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(auxMedia(it.cover)) + '">' : '') + '</div>'
+      + '<div class="k-body">'
+      + '<div class="k-tt">' + tagifyText(it.title, "am") + '</div>'
+      + '<div class="k-circle">' + esc(it.circleName || it.rj) + '</div>'
+      + '<div class="k-chips">' + badges + '</div>'
+      + '</div></div>';
+  }
+  function auxListHtml(items){
+    var h = '<div class="k-list">';
+    for (var i = 0; i < items.length; i++){
+      var it = items[i];
+      h += '<div class="k-row" onclick="location.hash=\'#/asmr/work/' + esc(it.id) + '\'">'
+        + '<div class="k-rcover">' + (it.cover ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(auxMedia(it.cover)) + '">' : '') + '</div>'
+        + '<div class="k-rbody">'
+        + '<div class="k-tt" style="min-height:0">' + tagifyText(it.title, "am") + '</div>'
+        + '<div class="k-circle">' + esc(it.circleName || it.rj) + '</div>'
+        + '<div class="k-chips"><span class="k-chip aux">' + esc((AUX_BY[it.aux] || {}).name || it.aux) + '</span>'
+        + '<span class="k-chip aux">' + esc(it.rj) + '</span>' + (it.hasSub ? '<span class="k-chip sub">字幕</span>' : '') + '</div>'
+        + '</div></div>';
+    }
+    return h + '</div>';
+  }
   function amCardHtml(it){
+    if (it && it.aux) return auxCardHtml(it);
     var tagsHtml = it.tags.slice(0, 3).map(function(t){
       return '<span class="k-chip" onclick="event.stopPropagation();tagSearch(\'am\',\'' + jsArg(t) + '\')">' + esc(t) + '</span>';
     }).join("");
@@ -1639,6 +1670,7 @@
       + '</div></div>';
   }
   function amListHtml(items){
+    if (items && items.length && items[0].aux) return auxListHtml(items);
     var h = '<div class="k-list">';
     for (var i = 0; i < items.length; i++){
       var it = items[i];
@@ -1688,7 +1720,10 @@
     }
     if (AS.sortOpen){
       h += '<div class="k-sortpanel">' + chipRow(AM_SORT_OPTS, AS.sort, "setAsmrSort")
-        + chipRow(AM_SUB_OPTS, AS.sub, "setAsmrSub") + '</div>';
+        + chipRow(AM_SUB_OPTS, AS.sub, "setAsmrSub")
+        + '<span style="flex:0 0 100%;height:1px;background:rgba(150,170,210,.12);margin:4px 0"></span>'
+        + chipRow([["1","辅助站补全：开"],["0","辅助站补全：关"]], SET.asmrAux === false ? "0" : "1", "setAsmrAux")
+        + '</div>';
     }
     h += '<div id="asmrBody"></div>';
     $("main").innerHTML = h;
@@ -1699,20 +1734,28 @@
   function renderAsmrBody(){
     var box = $("asmrBody");
     if (!box) return;
+    var prim = AS.items || [], auxs = AS.auxItems || [];
+    var all = prim.concat(auxs);
     var h = "";
-    if (AS.err && !AS.items.length) h += errBox(AS.err, "retryAsmr", "am");
-    else if (!AS.items.length && AS.loading) h += '<div class="loadmore">正在要作品列表…</div>';
-    else if (!AS.items.length && AS.done) h += '<div class="empty"><div class="big">🎧</div><p>没有作品</p></div>';
+    if (AS.err && !all.length) h += errBox(AS.err, "retryAsmr", "am");
+    else if (!all.length && AS.loading) h += '<div class="loadmore">正在要作品列表…</div>';
+    else if (!all.length && AS.done) h += '<div class="empty"><div class="big">🎧</div><p>没有作品</p></div>';
     else {
-      h += AS.view === "list" ? amListHtml(AS.items) : ('<div class="k-grid">' + AS.items.map(amCardHtml).join("") + '</div>');
-      if (AS.loading) h += '<div class="loadmore">正在加载…</div>';
-      else if (AS.err) h += '<div class="loadmore">' + esc(AS.err) + ' · <span style="color:#ffd27d" onclick="loadAsmr(false)">重试</span></div>';
-      else if (AS.done) h += '<div class="loadmore">到底啦 · 共 ' + AS.items.length + ' 部</div>';
+      h += AS.view === "list" ? amListHtml(prim) : ('<div class="k-grid">' + prim.map(amCardHtml).join("") + '</div>');
+      if (auxs.length){
+        h += '<div class="k-pad" style="padding-top:4px;color:#9fb3dc;font-size:12px">asmr.one 没有的 · 辅助站补全 ' + auxs.length + ' 部</div>';
+        h += AS.view === "list" ? auxListHtml(auxs) : ('<div class="k-grid">' + auxs.map(auxCardHtml).join("") + '</div>');
+      }
+      if (AS.auxBusy) h += '<div class="loadmore">辅助站补全中…</div>';
+      else if (AS.loading) h += '<div class="loadmore">正在加载…</div>';
+      else if (AS.err && AS.items.length) h += '<div class="loadmore">' + esc(AS.err) + ' · <span style="color:#ffd27d" onclick="loadAsmr(false)">重试</span></div>';
+      else if (AS.done) h += '<div class="loadmore">到底啦 · 共 ' + all.length + ' 部' + (auxs.length ? ('（含辅助站 ' + auxs.length + '）') : '') + '</div>';
       else h += '<div class="loadmore"><span class="loadbtn" onclick="loadAsmr(false)">加载更多</span></div>';
+      if (!AS.auxBusy && AS.auxNote && AS.items.length) h += '<div class="loadmore" style="padding-top:0;color:#6f7c99">' + esc(AS.auxNote) + '</div>';
     }
     box.innerHTML = h;
-    var c = $("amCount"); if (c) c.textContent = AS.items.length ? (" " + AS.items.length + (AS.done ? "" : "+")) : "";
-    amKickResolve(AS.items);
+    var c = $("amCount"); if (c) c.textContent = all.length ? (" " + all.length + (AS.done ? "" : "+")) : "";
+    amKickResolve(all);
   }
   window.toggleAsmrSearch = function(){ AS.searchOpen = !AS.searchOpen; renderAsmr(); var q = $("amq"); if (q && AS.searchOpen) q.focus(); };
   window.toggleAsmrSortPanel = function(){ AS.sortOpen = !AS.sortOpen; renderAsmr(); };
@@ -1757,7 +1800,10 @@
     var st = AS;
     if (st.loading) return;
     if (!reset && st.done) return;
-    if (reset){ st.page = 1; st.items = []; st.done = false; st.err = ""; }
+    if (reset){
+      st.page = 1; st.items = []; st.done = false; st.err = "";
+      st.auxGen++; st.auxItems = []; st.auxBusy = false; st.auxDone = false; st.auxNote = "";
+    }
     st.loading = true; renderAsmrBody();
     var page = st.page;
     amFetch(asmrPath(page, st.q), function(d){
@@ -1767,9 +1813,11 @@
       for (var i = 0; i < works.length; i++){ var it = amWorkItem(works[i]); amRemember(it); st.items.push(it); }
       st.items = st.items.filter(function(x, i, a){ for (var j = 0; j < i; j++) if (a[j].id === x.id) return false; return true; });
       var pag = d.pagination || {};
+      st.lastPage = page;
       if (!works.length || (pag.totalCount != null && pag.currentPage * pag.pageSize >= pag.totalCount)) st.done = true;
       else st.page = page + 1;
       st.err = ""; renderAsmrBody();
+      auxFill(page);
     });
   }
 
@@ -1828,6 +1876,7 @@
   }
   function renderAsmrWork(id, force){
     TAB = "asmr"; bodyMode("k-mode"); setTab("asmr");
+    if (auxParseId(id)){ renderAuxWork(id, force); return; }
     if (!force && AW.id === id && (AW.data || AW.loading || AW.err || AW.challenge)){
       if (!$("asmrWorkBody")) $("main").innerHTML = asmrWorkShell();
       renderAsmrWorkFrame(); return;
@@ -1868,7 +1917,9 @@
       else box.innerHTML = '<div class="loadmore">正在打开作品…</div>';
       return;
     }
-    var it = AM_MAP[String(d.id)] || amRemember(amWorkItem(d));
+    var it = AM_MAP[String(d.id)] || (d.aux
+      ? amRemember(auxItem(d.aux, d.source_id, d.title, d.mainCoverUrl || d.cover || "", { url: d.auxUrl || "" }))
+      : amRemember(amWorkItem(d)));
     if (!it.circleResolved){
       amResolveCircle(it, function(){
         AM_CID[it.circleId] = it.circleName || "";
@@ -1881,20 +1932,25 @@
     var langs = d.language_editions || [];
     var h = '<div class="k-dwrap">';
     var cover = d.mainCoverUrl || d.samCoverUrl || it.cover;
+    if (d.aux) cover = auxMedia(cover);
     h += cover ? '<img class="k-dcover" referrerpolicy="no-referrer" src="' + esc(cover) + '">' : '';
     h += '<div class="k-dtitle">' + tagifyText(d.title || ("#" + d.id), "am") + '</div>';
     var meta = [];
     if (d.source_id) meta.push("RJ号 " + esc(d.source_id));
-    meta.push('<span class="k-link" id="kdcirc" onclick="location.hash=\'#/asmr/circle/' + it.circleId + '\'">' + esc(it.circleName) + '</span>');
+    if (d.aux) meta.push('<span class="k-chip aux">辅助站</span> ' + esc(it.circleName));
+    else meta.push('<span class="k-link" id="kdcirc" onclick="location.hash=\'#/asmr/circle/' + it.circleId + '\'">' + esc(it.circleName) + '</span>');
     if (d.release) meta.push(esc(d.release));
     if (d.duration) meta.push(iwDur(d.duration));
     h += '<div class="k-dmeta">' + meta.join(" · ") + '</div>';
-    var stats = [];
-    stats.push('<span class="k-stars">' + amStars(d.rate_average_2dp || 0) + '</span> <span class="k-ratev">' + (+d.rate_average_2dp || 0).toFixed(2) + '</span> (' + (d.rate_count || 0) + ')');
-    stats.push('💬 ' + (d.review_count || 0));
-    stats.push('售出数: ' + fmtNum(d.dl_count || 0));
-    stats.push('<span class="k-price">' + (d.price || 0) + ' 日元</span>');
-    h += '<div class="k-rating" style="flex-wrap:wrap;gap:8px;margin-top:4px">' + stats.join("") + '</div>';
+    if (d.aux && d._note) h += '<div class="k-dmeta" style="color:#ffd8a8">' + esc(d._note) + '</div>';
+    if (!d.aux){
+      var stats = [];
+      stats.push('<span class="k-stars">' + amStars(d.rate_average_2dp || 0) + '</span> <span class="k-ratev">' + (+d.rate_average_2dp || 0).toFixed(2) + '</span> (' + (d.rate_count || 0) + ')');
+      stats.push('💬 ' + (d.review_count || 0));
+      stats.push('售出数: ' + fmtNum(d.dl_count || 0));
+      stats.push('<span class="k-price">' + (d.price || 0) + ' 日元</span>');
+      h += '<div class="k-rating" style="flex-wrap:wrap;gap:8px;margin-top:4px">' + stats.join("") + '</div>';
+    }
     if (vas.length) h += '<div class="k-dmeta">CV：' + esc(vas.join("、")) + '</div>';
     if (tags.length){
       h += '<div class="k-chips" style="margin-top:8px">' + tags.map(function(t){
@@ -1924,7 +1980,7 @@
     amPlayerRefresh();
   }
   window.shareAsmr = function(){
-    var u = "https://www.asmr.one/works/" + AW.id;
+    var u = (AW.data && AW.data.auxUrl) ? AW.data.auxUrl : ("https://www.asmr.one/works/" + AW.id);
     if (NA && NA.share) NA.share(((AW.data && AW.data.title) || ("#" + AW.id)) + "\n" + u); else toast(u);
   };
 
@@ -2115,7 +2171,7 @@
     var box = $("amPlayer"); if (!box) return;
     box.className = "show";
     document.body.classList.add("am-playing");
-    var cov = $("amCover"); if (cov) cov.src = AP.cover || "";
+    var cov = $("amCover"); if (cov) cov.src = auxMedia(AP.cover || "");
     var ti = $("amTitle"); if (ti) ti.textContent = String(t.title || "").replace(/\.[A-Za-z0-9]{2,5}$/, "");
     var wk = $("amWork"); if (wk) wk.textContent = AP.workTitle || "";
     amPlayerRefresh();
@@ -2132,6 +2188,912 @@
     var tm = $("amTime"); if (tm) tm.textContent = fmtTime(cur) + (dur ? (" / " + fmtTime(dur)) : "");
     var sk = $("amSeek");
     if (sk && !AP.seekDrag){ var v = dur > 0 ? Math.round(cur / dur * 1000) : 0; sk.value = v; sk.style.setProperty("--p", (v / 10) + "%"); }
+  }
+
+  /* ====================================================== ASMR 辅助源补全
+     asmr.one 为主来源；下面 6 个站只补 asmr.one 没有的、带 RJ 号的作品，优先拆好的分轨音频。
+     ha=hentaiasmr.moe  ah=asmrhentai.net  a18=asmr18.fans  ja=jasmr.net  jpa=japaneseasmr.com  moon=asmrmoon.com */
+  var AUX_LIST = [
+    { k:"ha",   name:"HentaiASMR",   host:"https://hentaiasmr.moe" },
+    { k:"ah",   name:"ASMRHentai",   host:"https://asmrhentai.net" },
+    { k:"a18",  name:"ASMR18",       host:"https://asmr18.fans" },
+    { k:"ja",   name:"JASMR",        host:"https://jasmr.net" },
+    { k:"jpa",  name:"JapaneseASMR", host:"https://japaneseasmr.com" },
+    { k:"moon", name:"ASMR Moon",    host:"https://asmrmoon.com" }
+  ];
+  var AUX_BY = {};
+  for (var _ai = 0; _ai < AUX_LIST.length; _ai++) AUX_BY[AUX_LIST[_ai].k] = AUX_LIST[_ai];
+  var AUX_RJ_RE = /RJ\d{5,12}/i;
+  var AUX_ID_RE = /^(ha|ah|a18|ja|jpa|moon)_(RJ\d{5,12})$/i;
+  var AUX_PEND = {};
+  var AUX_SEQ = 0;
+  var AUX_HAS = {};
+
+  function auxRj(s){ var m = String(s == null ? "" : s).match(AUX_RJ_RE); return m ? m[0].toUpperCase() : ""; }
+  function auxCleanText(s){ return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
+  function auxStripHtml(s){
+    s = String(s == null ? "" : s);
+    return s.replace(/<[^>]*>/g, " ").replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, function(_, e){
+      if (e.charAt(0) === "#"){
+        var n = (e.charAt(1) === "x" || e.charAt(1) === "X") ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        try { return String.fromCharCode(n); } catch(err){ return " "; }
+      }
+      var map = { amp:"&", lt:"<", gt:">", quot:'"', apos:"'", nbsp:" ", hellip:"…", mdash:"—", ndash:"–", rsquo:"’", lsquo:"‘", ldquo:"“", rdquo:"”" };
+      return map[e.toLowerCase()] != null ? map[e.toLowerCase()] : " ";
+    }).replace(/\s+/g, " ").trim();
+  }
+  function auxAbs(base, u){
+    u = String(u || "").trim();
+    if (!u) return "";
+    if (/^https?:\/\//i.test(u)) return u;
+    if (u.indexOf("//") === 0) return "https:" + u;
+    try { return new URL(u, base).toString(); } catch(e){
+      return String(base || "").replace(/\/+$/, "") + "/" + u.replace(/^\/+/, "");
+    }
+  }
+  function auxMedia(u){
+    u = String(u || "");
+    if (!u) return "";
+    try { return (NA && NA.mediaUrl) ? String(NA.mediaUrl(u)) : u; } catch(e){ return u; }
+  }
+  function auxU8ToStr(u8){
+    try { if (window.TextDecoder) return new TextDecoder("utf-8").decode(u8); } catch(e){}
+    var s = "";
+    for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    try { return decodeURIComponent(escape(s)); } catch(e){ return s; }
+  }
+  function auxB64ToU8(b64){
+    var bin = atob(String(b64 || "").replace(/\s+/g, ""));
+    var u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u;
+  }
+  function auxU8ToB64(u8){
+    var s = "", CH = 0x8000;
+    for (var i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, Math.min(u8.length, i + CH)));
+    return btoa(s);
+  }
+  function auxStrToU8(s){
+    if (window.TextEncoder) return new TextEncoder().encode(String(s));
+    var bin = unescape(encodeURIComponent(String(s)));
+    var u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u;
+  }
+  function auxHttp(method, url, headers, bodyBytes, cb){
+    if (!NA || !NA.auxHttp){ cb({ status:-1, error:"no bridge" }); return; }
+    var id = "x" + (++AUX_SEQ);
+    AUX_PEND[id] = cb;
+    try {
+      NA.auxHttp(method, url, headers ? JSON.stringify(headers) : "", bodyBytes ? auxU8ToB64(bodyBytes) : "", id);
+    } catch(e){ delete AUX_PEND[id]; cb({ status:-1, error:String(e) }); }
+  }
+  window.__NA.onAux = function(id, json){
+    var cb = AUX_PEND[id];
+    if (!cb) return;
+    delete AUX_PEND[id];
+    var o;
+    try { o = JSON.parse(json); } catch(e){ o = { status:-1, error:"bad json" }; }
+    cb(o || { status:-1 });
+  };
+  function auxGet(method, url, headers, bodyBytes, cb){
+    auxHttp(method, url, headers, bodyBytes, function(r){
+      if (!r || !(r.status >= 200 && r.status < 300)){ cb({ ok:false, status:(r && r.status) || -1, error:(r && r.error) || "" }); return; }
+      var txt = "";
+      try { txt = auxU8ToStr(auxB64ToU8(r.b64 || "")); } catch(e){}
+      cb({ ok:true, status:r.status, text:txt, ctype:r.ctype || "" });
+    });
+  }
+  function auxGetJson(url, headers, cb){
+    auxGet("GET", url, headers || { "Accept":"application/json" }, null, function(r){
+      if (!r.ok){ cb(null, r.status); return; }
+      var j; try { j = JSON.parse(r.text); } catch(e){ cb(null, -3); return; }
+      cb(j, r.status);
+    });
+  }
+  function auxGetText(url, headers, cb){
+    auxGet("GET", url, headers || { "Accept":"text/html,*/*" }, null, function(r){
+      if (!r.ok){ cb(null, r.status); return; }
+      cb(r.text, r.status);
+    });
+  }
+  function auxPostJson(url, obj, cb){
+    auxGet("POST", url, { "Content-Type":"application/json; charset=utf-8", "Accept":"application/json" }, auxStrToU8(JSON.stringify(obj)), function(r){
+      if (!r.ok){ cb(null, r.status); return; }
+      var j; try { j = JSON.parse(r.text); } catch(e){ cb(null, -3); return; }
+      cb(j, r.status);
+    });
+  }
+  /* DLsite 官方封面：目录按「RJ 号向上取整到千位」分组（Neiro 实证公式） */
+  function auxDlsiteCover(rj){
+    var m = /^RJ(\d{5,12})$/i.exec(String(rj || ""));
+    if (!m) return "";
+    var digits = m[1];
+    var n = parseInt(digits, 10);
+    if (!n) return "";
+    var rounded = String(Math.ceil(n / 1000) * 1000);
+    var zeros = Math.max(0, digits.length - rounded.length);
+    var group = new Array(zeros + 1).join("0") + rounded;
+    return "https://img.dlsite.jp/modpub/images2/work/doujin/RJ" + group + "/RJ" + digits + "_img_main.jpg";
+  }
+  function auxItem(site, rj, title, cover, extra){
+    rj = String(rj || "").toUpperCase();
+    extra = extra || {};
+    var meta = AUX_BY[site] || { name:site };
+    var cov = cover || auxDlsiteCover(rj);
+    var it = {
+      src:"am", aux:site, id:site + "_" + rj, rj:rj,
+      title: auxCleanText(title) || rj,
+      cover: cov, coverBig: cov,
+      circleId:0, circleName: meta.name, circleResolved:true,
+      tags:[], rate:0, rateCount:0, reviewCount:0, dl:0, price:0,
+      hasSub: !!extra.hasSub, release: extra.release || "", sourceId: rj,
+      isOrig:true, origWorkno:"", editions:[], raw:{},
+      auxUrl: extra.url || ""
+    };
+    if (extra.path) it.auxPath = extra.path;
+    if (extra.single) it.auxSingle = true;
+    if (extra.sign) it.auxSign = extra.sign;
+    return it;
+  }
+  function auxParseId(id){
+    var m = AUX_ID_RE.exec(String(id || ""));
+    return m ? { site:m[1].toLowerCase(), rj:m[2].toUpperCase() } : null;
+  }
+
+  /* ---------------- 1. hentaiasmr.moe（WP REST 列表 + 详情页 playlist） ---------------- */
+  function auxHaList(q, page, cb){
+    var url = "https://hentaiasmr.moe/wp-json/wp/v2/posts?per_page=20&page=" + page + "&_embed=1";
+    if (q) url += "&search=" + encodeURIComponent(q);
+    auxGetJson(url, { "Accept":"application/json", "Referer":"https://hentaiasmr.moe/" }, function(j){
+      var out = [];
+      if (j && j.length){
+        for (var i = 0; i < j.length; i++){
+          var p = j[i]; if (!p) continue;
+          var title = auxStripHtml(p.title && p.title.rendered || "");
+          var slug = p.slug || ""; try { slug = decodeURIComponent(slug); } catch(e){}
+          var rj = auxRj(slug) || auxRj(title);
+          if (!rj) continue;
+          var terms = (p._embedded && p._embedded["wp:term"]) || [];
+          var isVideo = /^\s*\[v[io]deo\]/i.test(title);
+          for (var g = 0; g < terms.length && !isVideo; g++){
+            for (var k = 0; k < (terms[g] || []).length; k++){
+              var tn = (terms[g][k] && terms[g][k].name) || "";
+              if (tn.toLowerCase() === "video") { isVideo = true; break; }
+            }
+          }
+          if (isVideo) continue;
+          var cover = auxDlsiteCover(rj);
+          var fm = (p._embedded && p._embedded["wp:featuredmedia"]) || [];
+          if (!cover && fm[0]) cover = fm[0].source_url || "";
+          out.push(auxItem("ha", rj, title, cover, { release: String(p.date || "").slice(0, 10), url: p.link || "" }));
+          if (out.length >= 12) break;
+        }
+      }
+      cb(out);
+    });
+  }
+  function auxHaDetail(item, cb){
+    var url = item.auxUrl || ("https://hentaiasmr.moe/" + item.rj.toLowerCase() + ".html");
+    auxGetText(url, { "Accept":"text/html", "Referer":"https://hentaiasmr.moe/" }, function(html, st){
+      if (!html){ cb(null, "HTTP " + st); return; }
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var h1 = doc.querySelector("h1.entry-title, h2.entry-title, h1, h2");
+      var title = h1 ? auxCleanText(h1.textContent) : item.title;
+      var og = doc.querySelector('meta[property="og:image"]');
+      var cover = (og && og.getAttribute("content")) || item.coverBig || "";
+      var tracks = [], seen = {};
+      var re = /playlist\.push\(\s*\{([\s\S]*?)\}\s*\);/g, m;
+      while ((m = re.exec(html)) !== null){
+        var blk = m[1];
+        var fm = blk.match(/\bfile\s*:\s*("(?:\\.|[^"\\])*")/);
+        if (!fm) continue;
+        var file = "";
+        try { file = JSON.parse(fm[1]); } catch(e){ continue; }
+        if (!file || !/\.(mp3|m4a|wav|flac|ogg|opus)(\?|#|$)/i.test(file)) continue;
+        if (seen[file]) continue;
+        seen[file] = 1;
+        var tm = blk.match(/\btitle\s*:\s*("(?:\\.|[^"\\])*")/);
+        var tn = "";
+        if (tm){ try { tn = JSON.parse(tm[1]); } catch(e){} }
+        tracks.push({ title: tn || ("音轨 " + (tracks.length + 1)), url: file });
+      }
+      if (!tracks.length){
+        var players = doc.querySelectorAll("video, audio");
+        for (var i = 0; i < players.length; i++){
+          var s = players[i].getAttribute("src") || "";
+          if (!s){ var so = players[i].querySelector("source"); if (so) s = so.getAttribute("src") || ""; }
+          if (!s || !/\.(mp3|m4a|wav|flac|ogg|opus)(\?|#|$)/i.test(s)) continue;
+          if (seen[s]) continue;
+          seen[s] = 1;
+          tracks.push({ title: "音轨 " + (tracks.length + 1), url: s });
+        }
+      }
+      cb({ title: title || item.title, cover: cover, tracks: tracks, url: url });
+    });
+  }
+
+  /* ---------------- 2. asmrhentai.net（newapi · f/s 编码） ---------------- */
+  function auxAhEnc(obj){
+    var raw = auxStrToU8(JSON.stringify(obj));
+    var out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = (~raw[raw.length - 1 - i]) & 0xff;
+    return out;
+  }
+  function auxAhDec(u8){
+    var out = new Uint8Array(u8.length);
+    for (var i = 0; i < u8.length; i++) out[i] = (~u8[u8.length - 1 - i]) & 0xff;
+    return auxU8ToStr(out);
+  }
+  function auxAhPost(endpoint, obj, cb){
+    auxHttp("POST", "https://newapi.asmrhentai.net/Core/" + endpoint,
+      { "Content-Type":"f/s", "Accept":"*/*", "Accept-Language":"", "Referer":"https://asmrhentai.net/", "Origin":"https://asmrhentai.net" },
+      auxAhEnc(obj), function(r){
+        if (!r || r.status !== 200){ cb(null, (r && r.status) || -1); return; }
+        try { cb(JSON.parse(auxAhDec(auxB64ToU8(r.b64 || ""))), 200); } catch(e){ cb(null, -3); }
+      });
+  }
+  function auxAhList(q, page, cb){
+    var body = q ? { a:"ja", b:q, c:"", d:[], e:page - 1 } : { a:"ja", b:page - 1, c:0, d:[] };
+    auxAhPost(q ? "Search" : "Discover", body, function(j){
+      var out = [];
+      if (j){
+        var works = q ? (j.a || []) : (j.b || []);
+        for (var i = 0; i < works.length; i++){
+          var x = works[i]; if (!x || !x.a) continue;
+          var rj = auxRj(x.a); if (!rj) continue;
+          out.push(auxItem("ah", rj, String(x.b || "").trim() || rj, "", {}));
+          if (out.length >= 12) break;
+        }
+      }
+      cb(out);
+    });
+  }
+  function auxAhDetail(item, cb){
+    auxAhPost("Info", { a:"ja", b:item.rj }, function(j, st){
+      if (!j || !j.a){ cb(null, "HTTP " + st); return; }
+      var title = auxCleanText(j.b || item.title || item.rj);
+      var tracks = [], seen = {};
+      (function walk(dirs){
+        if (!dirs) return;
+        for (var i = 0; i < dirs.length; i++){
+          var d = dirs[i]; if (!d) continue;
+          var ts = d.b || [];
+          for (var k = 0; k < ts.length; k++){
+            var t = ts[k]; if (!t || !t.a) continue;
+            var key = String(t.b || "") + "|" + String(t.c || 0);
+            if (seen[key]) continue;
+            seen[key] = 1;
+            tracks.push({
+              title: t.b || ("音轨 " + (tracks.length + 1)),
+              dur: +t.c || 0,
+              url: "https://newapi.asmrhentai.net/storage/" + encodeURIComponent(item.rj) + "/" + encodeURIComponent(t.a) + ".opus"
+            });
+          }
+          walk(d.c || []);
+        }
+      })(j.h || []);
+      var release = "";
+      if (j.e){ try { release = new Date(j.e * 1000).toISOString().slice(0, 10); } catch(e){} }
+      cb({ title: title, cover: item.coverBig || auxDlsiteCover(item.rj), tracks: tracks, url: "https://asmrhentai.net/" + item.rj, release: release, tags: (j.f || []).slice(0, 8) });
+    });
+  }
+
+  /* ---------------- 3. asmr18.fans（WP REST + 详情页里打包的 player 脚本） ---------------- */
+  function auxA18List(q, page, cb){
+    var url = "https://asmr18.fans/wp-json/wp/v2/posts?page=" + page + "&per_page=20&_embed=1&_fields=id,slug,link,title,date_gmt,categories,tags,cv,circle,_embedded";
+    if (q) url += "&search=" + encodeURIComponent(q);
+    auxGetJson(url, { "Accept":"application/json" }, function(j){
+      var out = [];
+      if (j && j.length){
+        for (var i = 0; i < j.length; i++){
+          var p = j[i]; if (!p) continue;
+          var title = auxStripHtml(p.title && p.title.rendered || "");
+          var slug = p.slug || ""; try { slug = decodeURIComponent(slug); } catch(e){}
+          var rj = auxRj(slug) || auxRj(title);
+          if (!rj) continue;
+          out.push(auxItem("a18", rj, title, "", { release: String(p.date_gmt || "").slice(0, 10), url: p.link || "" }));
+          if (out.length >= 12) break;
+        }
+      }
+      cb(out);
+    });
+  }
+  function auxUnescape(s){
+    return String(s).replace(/\\(\\|'|"|\/|n|r|t|b|f|v|x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4})/g, function(_, e){
+      if (e === "n") return "\n"; if (e === "r") return "\r"; if (e === "t") return "\t";
+      if (e === "b") return "\b"; if (e === "f") return "\f"; if (e === "v") return "\v";
+      if (e.charAt(0) === "x") return String.fromCharCode(parseInt(e.slice(1), 16));
+      if (e.charAt(0) === "u") return String.fromCharCode(parseInt(e.slice(1), 16));
+      return e;
+    });
+  }
+  /* Dean Edwards packer 解包（只看字符串，不执行页面脚本） */
+  function auxUnpack(script){
+    try {
+      script = String(script || "");
+      if (script.indexOf("eval(function(p,a,c,k,e,d)") < 0) return script;
+      var m = script.match(/\}\s*\(\s*'((?:\\.|[^'\\])*)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*'((?:\\.|[^'\\])*)'\.split\(\s*['"]\|['"]\s*\)/);
+      if (!m) return script;
+      var payload = auxUnescape(m[1]), radix = parseInt(m[2], 10), count = parseInt(m[3], 10);
+      var dict = auxUnescape(m[4]).split("|");
+      if (!(radix >= 2 && radix <= 62) || !(count >= 1 && count <= 4096)) return script;
+      function idx(tok){
+        if (tok.length > 1 && tok.charAt(0) === "0") return -1;
+        var num = 0;
+        for (var i = 0; i < tok.length; i++){
+          var o = tok.charCodeAt(i), d = -1;
+          if (o >= 48 && o <= 57) d = o - 48;
+          else if (o >= 97 && o <= 122) d = o - 97 + 10;
+          else if (o >= 65 && o <= 90) d = o - 65 + 36;
+          if (d < 0 || d >= radix) return -1;
+          num = num * radix + d;
+          if (num > count) return -1;
+        }
+        return num < count ? num : -1;
+      }
+      return payload.replace(/\b[0-9A-Za-z]+\b/g, function(tok){
+        var i = idx(tok);
+        return (i >= 0 && dict[i]) ? dict[i] : tok;
+      });
+    } catch(e){ return String(script || ""); }
+  }
+  function auxA18MediaFromScript(script){
+    var urls = [];
+    var txt = auxUnpack(script);
+    var re = /(https?:\/\/[^\s'"<>\\]+?\.(?:m3u8|mp3|m4a|wav|flac|ogg|opus|aac)(?:\?[^\s'"<>\\]*)?)/ig, m;
+    while ((m = re.exec(txt)) !== null) if (urls.indexOf(m[1]) < 0) urls.push(m[1]);
+    return urls;
+  }
+  function auxA18FindLink(rj, cb){
+    var u1 = "https://asmr18.fans/wp-json/wp/v2/posts?slug=" + encodeURIComponent(rj.toLowerCase()) + "&_fields=id,slug,link";
+    auxGetJson(u1, { "Accept":"application/json" }, function(j){
+      if (j && j.length && j[0].link){ cb(j[0].link); return; }
+      var u2 = "https://asmr18.fans/wp-json/wp/v2/posts?search=" + encodeURIComponent(rj) + "&per_page=5&_fields=id,slug,link";
+      auxGetJson(u2, { "Accept":"application/json" }, function(j2){
+        var link = "";
+        if (j2 && j2.length){
+          for (var i = 0; i < j2.length; i++){
+            if (auxRj((j2[i].slug || "") + " " + (j2[i].link || "")) === rj){ link = j2[i].link || ""; break; }
+          }
+        }
+        cb(link);
+      });
+    });
+  }
+  function auxA18Detail(item, cb){
+    function fromHtml(html, pageUrl){
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var h1 = doc.querySelector("h1.entry-title, h1");
+      var title = h1 ? auxCleanText(h1.textContent) : item.title;
+      var og = doc.querySelector('meta[property="og:image"]');
+      var cover = (og && og.getAttribute("content")) || "";
+      var content = doc.querySelector("#post-data") || doc;
+      var tabs = content.querySelectorAll(".tab_content");
+      var tracks = [], seen = {};
+      function pickSrc(el){
+        var s = el.getAttribute("src") || "";
+        if (!s){ var so = el.querySelector("source"); if (so) s = so.getAttribute("src") || ""; }
+        return s;
+      }
+      function add(t, u){
+        if (!u) return 0;
+        if (!/\.(m3u8|mp3|m4a|wav|flac|ogg|opus|aac)(\?|#|$)/i.test(u)) return 0;
+        if (seen[u]) return 0;
+        seen[u] = 1;
+        tracks.push({ title: t, url: u });
+        return 1;
+      }
+      for (var i = 0; i < tabs.length; i++){
+        var tab = tabs[i];
+        var player = tab.querySelector("video, audio");
+        var label = "";
+        if (tab.id){
+          var lab = content.querySelector('label[for="' + tab.id.replace(/_content$/, "") + '"]');
+          if (lab) label = auxCleanText(lab.textContent);
+        }
+        if (!label || /^RJ\d{5,12}$/i.test(label)) label = "音轨 " + (tracks.length + 1);
+        if (!cover && player){ var po = player.getAttribute("poster"); if (po) cover = po; }
+        var added = 0;
+        if (player){
+          var s = pickSrc(player);
+          if (s) added += add(label, s);
+        }
+        if (!added){
+          var scripts = tab.querySelectorAll("script");
+          for (var k = 0; k < scripts.length; k++){
+            var us = auxA18MediaFromScript(scripts[k].textContent || "");
+            for (var q = 0; q < us.length; q++) added += add(label, us[q]);
+          }
+        }
+      }
+      if (!tracks.length){
+        var els = doc.querySelectorAll("video, audio");
+        for (var e = 0; e < els.length; e++){
+          var s2 = pickSrc(els[e]);
+          if (s2) add("音轨 " + (tracks.length + 1), s2);
+          if (!cover){ var poster = els[e].getAttribute("poster"); if (poster) cover = poster; }
+        }
+        var allScripts = doc.querySelectorAll("script");
+        for (var s3 = 0; s3 < allScripts.length; s3++){
+          var us3 = auxA18MediaFromScript(allScripts[s3].textContent || "");
+          for (var q3 = 0; q3 < us3.length; q3++) add("音轨 " + (tracks.length + 1), us3[q3]);
+        }
+      }
+      if (!cover) cover = auxDlsiteCover(item.rj);
+      return { title: title, cover: cover, tracks: tracks, url: pageUrl || item.auxUrl || "" };
+    }
+    var direct = item.auxUrl || "";
+    if (direct){
+      auxGetText(direct, { "Accept":"text/html", "Referer":"https://asmr18.fans/" }, function(html, st){
+        if (!html){ cb(null, "HTTP " + st); return; }
+        cb(fromHtml(html, direct));
+      });
+      return;
+    }
+    auxA18FindLink(item.rj, function(link){
+      if (!link){ cb(null, "没找到帖子"); return; }
+      auxGetText(link, { "Accept":"text/html", "Referer":"https://asmr18.fans/" }, function(html, st){
+        if (!html){ cb(null, "HTTP " + st); return; }
+        cb(fromHtml(html, link));
+      });
+    });
+  }
+
+  /* ---------------- 4. jasmr.net（公开 API） ---------------- */
+  function auxJaTitle(t){
+    if (!t) return "";
+    if (typeof t === "string") return t;
+    return t.chinese || t.japanese || t.english || "";
+  }
+  function auxJaList(q, page, cb){
+    var qs = "page=" + page + "&limit=24&r18=true&r15=true&all=true&type=video&date=alltime&min=0&max=6000&tracks=false&exclude=&sort="
+      + (q ? "relevanceDescending" : "dateDescending");
+    if (q) qs += "&search=" + encodeURIComponent(q);
+    auxGetJson("https://www.jasmr.net/api/v1/search?" + qs, { "Accept":"application/json" }, function(j){
+      var out = [];
+      if (j && j.results && j.results.length){
+        for (var i = 0; i < j.results.length; i++){
+          var x = j.results[i]; if (!x) continue;
+          var rj = auxRj(x.rjCode); if (!rj) continue;
+          var cover = x.image ? auxAbs("https://www.jasmr.net", x.image) : (x.thumbnail ? auxAbs("https://www.jasmr.net", x.thumbnail) : "");
+          out.push(auxItem("ja", rj, auxJaTitle(x.title) || rj, cover, { hasSub: !!x.subtitled }));
+          if (out.length >= 12) break;
+        }
+      }
+      cb(out);
+    });
+  }
+  function auxJaDetail(item, cb){
+    auxGetJson("https://www.jasmr.net/api/v1/videos?code=" + encodeURIComponent(item.rj), { "Accept":"application/json" }, function(j, st){
+      if (!j || !j.rjCode){ cb(null, "HTTP " + st); return; }
+      var title = auxJaTitle(j.title) || item.title;
+      var cover = j.thumbnail || (j.images && j.images[0] && j.images[0].source) || item.cover || "";
+      cover = auxAbs("https://www.jasmr.net", cover);
+      var tracks = [];
+      var note = "";
+      if (j.earlyAccessLocked){ note = "早期限定，需要登录"; }
+      else {
+        var src = j.source ? auxAbs("https://www.jasmr.net", j.source) : "";
+        if (src) tracks.push({ title: (j.type === "audio" ? "音频" : "视频"), url: src });
+      }
+      cb({ title: title, cover: cover, tracks: tracks, note: note, url: "https://www.jasmr.net/watch/" + item.rj });
+    });
+  }
+
+  /* ---------------- 5. japaneseasmr.com（HTML 列表 + 详情页 video/audio） ---------------- */
+  function auxJpaList(q, page, cb){
+    var url;
+    if (q) url = "https://japaneseasmr.com/" + (page > 1 ? ("page/" + page + "/") : "") + "?s=" + encodeURIComponent(q);
+    else url = "https://japaneseasmr.com/" + (page > 1 ? ("page/" + page + "/") : "");
+    auxGetText(url, { "Accept":"text/html", "Referer":"https://japaneseasmr.com/" }, function(html, st){
+      var out = [];
+      if (html){
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var cards = doc.querySelectorAll("li.site-archive-post");
+        for (var i = 0; i < cards.length; i++){
+          var c = cards[i];
+          var a = c.querySelector("h2.entry-title a") || c.querySelector("a");
+          var href = a ? a.getAttribute("href") : "";
+          var title = a ? auxCleanText(a.textContent) : "";
+          var img = c.querySelector("img");
+          var cover = img ? (img.getAttribute("data-src") || img.getAttribute("src") || "") : "";
+          var rj = auxRj(cover) || auxRj(title) || auxRj(c.textContent || "");
+          if (!rj) continue;
+          out.push(auxItem("jpa", rj, title || rj, cover, { url:href }));
+          if (out.length >= 12) break;
+        }
+      }
+      cb(out, st);
+    });
+  }
+  function auxJpaDetail(item, cb){
+    var REF = { "Accept":"text/html", "Referer":"https://japaneseasmr.com/" };
+    function fromHtml(html, pageUrl){
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var h1 = doc.querySelector("h1.page-title, h1.entry-title, h1");
+      var title = h1 ? auxCleanText(h1.textContent) : item.title;
+      var content = doc.querySelector("div.entry-content") || doc;
+      var cover = "", tracks = [], seen = {};
+      function add(t, u){
+        if (!u) return;
+        u = auxAbs(pageUrl || "https://japaneseasmr.com/", u);
+        if (!/\.(m3u8|mp3|m4a|wav|flac|ogg|opus|aac)(\?|#|$)/i.test(u)) return;
+        if (seen[u]) return;
+        seen[u] = 1;
+        tracks.push({ title: t || ("音轨 " + (tracks.length + 1)), url: u });
+      }
+      var vids = content.querySelectorAll("video");
+      for (var i = 0; i < vids.length; i++){
+        var v = vids[i];
+        if (!cover){ var poster = v.getAttribute("poster"); if (poster) cover = poster; }
+        var vt = auxCleanText(v.getAttribute("descr") || v.getAttribute("title") || "") || ("音轨 " + (tracks.length + 1));
+        var vu = v.getAttribute("src") || "";
+        if (!vu){ var sources = v.querySelectorAll("source"); for (var s = 0; s < sources.length; s++){ var su = sources[s].getAttribute("src") || ""; if (su){ vu = su; break; } } }
+        add(vt, vu);
+      }
+      // 有 video 播放器时优先用它们（通常是拆好的多轨）；没有视频轨才退回 audio
+      if (!tracks.length){
+        var auds = content.querySelectorAll("audio");
+        for (var a = 0; a < auds.length; a++){
+          var au = auds[a];
+          var ua = au.getAttribute("src") || "";
+          if (!ua){ var asrc = au.querySelector("source"); if (asrc) ua = asrc.getAttribute("src") || ""; }
+          add(auds.length === 1 && !tracks.length ? "音频" : ("音轨 " + (tracks.length + 1)), ua);
+        }
+      }
+      if (!cover){
+        var og = doc.querySelector('meta[property="og:image"]');
+        if (og) cover = og.getAttribute("content") || "";
+      }
+      if (!cover){ var im = content.querySelector("img"); if (im) cover = im.getAttribute("data-src") || im.getAttribute("src") || ""; }
+      cover = auxAbs(pageUrl || "https://japaneseasmr.com/", cover);
+      return { title: title, cover: cover, tracks: tracks, url: pageUrl || item.auxUrl || "" };
+    }
+    if (item.auxUrl){
+      auxGetText(item.auxUrl, REF, function(html, st){
+        if (!html){ cb(null, "HTTP " + st); return; }
+        cb(fromHtml(html, item.auxUrl));
+      });
+      return;
+    }
+    auxGetText("https://japaneseasmr.com/?s=" + encodeURIComponent(item.rj), REF, function(html, st){
+      if (!html){ cb(null, "HTTP " + st); return; }
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var cards = doc.querySelectorAll("li.site-archive-post");
+      var link = "";
+      for (var i = 0; i < cards.length; i++){
+        var c = cards[i];
+        var img = c.querySelector("img");
+        var cv = img ? (img.getAttribute("data-src") || img.getAttribute("src") || "") : "";
+        if (auxRj(cv) === item.rj || auxRj(c.textContent || "") === item.rj){
+          var a = c.querySelector("h2.entry-title a");
+          if (a) link = a.getAttribute("href") || "";
+          if (link) break;
+        }
+      }
+      if (!link){ cb(null, "没找到帖子"); return; }
+      auxGetText(link, REF, function(html2, st2){
+        if (!html2){ cb(null, "HTTP " + st2); return; }
+        cb(fromHtml(html2, link));
+      });
+    });
+  }
+
+  /* ---------------- 6. asmrmoon.com（AList：搜索 → 作品目录 → 音频文件） ---------------- */
+  function auxMoonPost(path, obj, cb){
+    auxPostJson("https://asmrmoon.com/" + path, obj, cb);
+  }
+  function auxJoinPath(parent, name){
+    var p = String(parent || "").replace(/\/+$/g, "");
+    return p + "/" + name;
+  }
+  function auxStripExt(n){ return String(n || "").replace(/\.[A-Za-z0-9]{2,5}$/, ""); }
+  function auxMoonEntryWork(e){
+    if (!e) return null;
+    var parent = String(e.parent || "/"), name = String(e.name || ""), isDir = !!e.is_dir;
+    var rj = auxRj(name) || auxRj(parent);
+    if (!rj) return null;
+    var segs = parent.split("/").filter(function(x){ return !!x; });
+    var rjIdx = -1;
+    for (var s = segs.length - 1; s >= 0; s--){ if (auxRj(segs[s]) === rj){ rjIdx = s; break; } }
+    var base = rjIdx >= 0 ? ("/" + segs.slice(0, rjIdx + 1).join("/")) : "";
+    var path, single, sign = "", title;
+    if (isDir){
+      if (auxRj(name) === rj){ path = auxJoinPath(parent, name); title = name; }
+      else if (base){ path = base; title = base.split("/").pop(); }
+      else { path = auxJoinPath(parent, name); title = name; }
+      single = false;
+    } else {
+      if (base){ path = base; title = base.split("/").pop(); single = false; }
+      else { path = auxJoinPath(parent, name); title = auxStripExt(name); single = true; sign = String(e.sign || ""); }
+    }
+    return { rj:rj, path:path, single:single, sign:sign, title:title };
+  }
+  function auxMoonList(q, page, cb){
+    auxMoonPost("api/fs/search", { keywords: q || "RJ", page: page, per_page: 30, scope: 0 }, function(j){
+      var out = [], seen = {};
+      if (j && j.code === 200 && j.data){
+        var c = j.data.content || [];
+        for (var i = 0; i < c.length; i++){
+          var w = auxMoonEntryWork(c[i]);
+          if (!w || seen[w.rj]) continue;
+          seen[w.rj] = 1;
+          out.push(auxItem("moon", w.rj, w.title, auxDlsiteCover(w.rj), { path: w.path, single: w.single, sign: w.sign, url:"https://asmrmoon.com/" }));
+          if (out.length >= 12) break;
+        }
+      }
+      cb(out);
+    });
+  }
+  function auxMoonDirect(path, sign){
+    var enc = String(path || "").split("/").map(function(seg){ return encodeURIComponent(seg); }).join("/");
+    return "https://asmrmoon.com/d/" + enc + "?sign=" + encodeURIComponent(String(sign || ""));
+  }
+  function auxMoonDetail(item, cb){
+    function listDir(path, cb2){
+      auxMoonPost("api/fs/list", { path:path, page:1, per_page:200, refresh:false, password:"" }, function(j){
+        cb2((j && j.code === 200 && j.data && j.data.content) || []);
+      });
+    }
+    function collect(path, depth, acc, done){
+      listDir(path, function(entries){
+        var dirs = [], files = [];
+        for (var i = 0; i < entries.length; i++){
+          var e = entries[i]; if (!e) continue;
+          var nm = String(e.name || "");
+          var full = auxJoinPath(path, nm);
+          if (e.is_dir){
+            if (/^(images?|image|pic|pics|cover|封面|预览|readme|台本|特典)$/i.test(nm)) continue;
+            dirs.push({ name: nm, path: full });
+          } else if (/\.(mp3|m4a|wav|flac|ogg|opus|aac)$/i.test(nm)){
+            files.push({ name: nm, path: full, sign: String(e.sign || "") });
+          }
+        }
+        if (files.length) acc.push({ dir: path, files: files });
+        if (!dirs.length || depth <= 0){ done(acc); return; }
+        var pending = dirs.length;
+        for (var d = 0; d < dirs.length; d++){
+          (function(dd){
+            collect(dd.path, depth - 1, acc, function(){ if (--pending === 0) done(acc); });
+          })(dirs[d]);
+        }
+      });
+    }
+    function scoreDir(dir){
+      var nm = String(dir || "").split("/").pop().toLowerCase();
+      if (/mp3/.test(nm) && !/(no\s*se|無\s*se|なし)/.test(nm)) return 100;
+      if (/mp3/.test(nm)) return 90;
+      if (/wav/.test(nm) && !/(no\s*se|無\s*se|なし)/.test(nm)) return 80;
+      if (/wav/.test(nm)) return 70;
+      return 50;
+    }
+    function finishTracks(files, done){
+      var tracks = [], need = [];
+      for (var i = 0; i < files.length; i++){
+        var f = files[i];
+        if (f.sign) tracks.push({ title: auxStripExt(f.name), url: auxMoonDirect(f.path, f.sign) });
+        else need.push(f);
+      }
+      if (!tracks.length && need.length) tracks.push({ title: "音轨", url: "" });
+      // 补齐没有 sign 的文件
+      var idx = 0;
+      (function next(){
+        if (idx >= need.length){ done(tracks); return; }
+        var f = need[idx++];
+        auxMoonPost("api/fs/get", { path:f.path, password:"" }, function(j){
+          var d = (j && j.data) || {};
+          var u = d.raw_url || (d.sign ? auxMoonDirect(f.path, d.sign) : "");
+          if (u) tracks.push({ title: auxStripExt(f.name), url: u });
+          next();
+        });
+      })();
+    }
+    function proceed(path, single, sign, title){
+      if (single){
+        if (sign){ cb({ title:title || item.title, cover: item.coverBig || auxDlsiteCover(item.rj), tracks:[{ title:title || "音频", url: auxMoonDirect(path, sign) }], url:"https://asmrmoon.com/" }); return; }
+        auxMoonPost("api/fs/get", { path:path, password:"" }, function(j){
+          var d = (j && j.data) || {};
+          var u = d.raw_url || (d.sign ? auxMoonDirect(path, d.sign) : "");
+          cb({ title:title || item.title, cover: item.coverBig || auxDlsiteCover(item.rj), tracks: u ? [{ title:title || "音频", url:u }] : [], url:"https://asmrmoon.com/" });
+        });
+        return;
+      }
+      collect(path, 3, [], function(groups){
+        if (!groups.length){ cb(null, "没有找到音频文件"); return; }
+        groups.sort(function(a, b){
+          var sa = scoreDir(a.dir), sb = scoreDir(b.dir);
+          if (sa !== sb) return sb - sa;
+          return b.files.length - a.files.length;
+        });
+        var pick = groups[0].files.slice();
+        pick.sort(function(a, b){ return String(a.name).localeCompare(String(b.name), undefined, { numeric:true }); });
+        finishTracks(pick, function(tracks){
+          cb({ title: title || item.title, cover: item.coverBig || auxDlsiteCover(item.rj), tracks: tracks, url:"https://asmrmoon.com/" });
+        });
+      });
+    }
+    if (item.auxPath){ proceed(item.auxPath, !!item.auxSingle, item.auxSign || "", item.title); return; }
+    auxMoonPost("api/fs/search", { keywords: item.rj, page:1, per_page:20, scope:0 }, function(j){
+      var c = (j && j.code === 200 && j.data && j.data.content) || [];
+      var found = null;
+      for (var i = 0; i < c.length; i++){
+        var w = auxMoonEntryWork(c[i]);
+        if (w && w.rj === item.rj){ found = w; break; }
+      }
+      if (!found){ cb(null, "没找到目录"); return; }
+      proceed(found.path, found.single, found.sign, found.title);
+    });
+  }
+
+  var AUX_ADAPTERS = {
+    ha: { list: auxHaList, detail: auxHaDetail },
+    ah: { list: auxAhList, detail: auxAhDetail },
+    a18: { list: auxA18List, detail: auxA18Detail },
+    ja: { list: auxJaList, detail: auxJaDetail },
+    jpa: { list: auxJpaList, detail: auxJpaDetail },
+    moon: { list: auxMoonList, detail: auxMoonDetail }
+  };
+
+  /* ---- 把辅助站结果补进 ASMR 列表：只补带 RJ 且 asmr.one 查不到的 ---- */
+  function asmrItemRj(it){
+    if (!it) return "";
+    if (it.rj) return String(it.rj).toUpperCase();
+    var r = auxRj(it.sourceId || "");
+    if (r) return r;
+    r = auxRj(it.origWorkno || "");
+    if (r) return r;
+    return auxRj(it.title || "");
+  }
+  function auxHasOnOne(rj, cb){
+    rj = String(rj || "").toUpperCase();
+    if (!rj){ cb(true); return; }
+    if (Object.prototype.hasOwnProperty.call(AUX_HAS, rj)){ cb(AUX_HAS[rj]); return; }
+    if (!NA || !NA.amLoad){ cb(true); return; }
+    amFetch("/api/search/" + encodeURIComponent(rj) + "?page=1&pageSize=5&order=release&sort=desc&includeTranslationWorks=true", function(d){
+      if (!d || d.error){ cb(true); return; }   // asmr.one 查不了时宁可不补，也不重复
+      var has = false, ws = d.works || [];
+      for (var i = 0; i < ws.length && !has; i++){
+        var w = ws[i] || {};
+        var s = [w.source_id || "", w.original_workno || "", w.title || "", w.id || ""].join(" ");
+        if (String(w.source_id || "").toUpperCase() === rj || String(w.original_workno || "").toUpperCase() === rj || auxRj(s) === rj) has = true;
+      }
+      AUX_HAS[rj] = has;
+      cb(has);
+    });
+  }
+  function auxFill(page){
+    if (SET.asmrAux === false){ AS.auxBusy = false; AS.auxDone = true; return; }
+    var gen = AS.auxGen;
+    var q = String(AS.q || "").trim();
+    var pools = [], finished = false, pending = AUX_LIST.length, timer = null;
+    AS.auxBusy = true; AS.auxNote = "";
+    renderAsmrBody();
+    function finish(){
+      if (finished) return;
+      finished = true;
+      if (timer) clearTimeout(timer);
+      if (gen !== AS.auxGen) return;
+      auxMerge(pools, gen);
+    }
+    for (var i = 0; i < AUX_LIST.length; i++){
+      (function(site, idx){
+        pools[idx] = [];
+        var fn = AUX_ADAPTERS[site.k] && AUX_ADAPTERS[site.k].list;
+        if (!fn){ if (--pending === 0) finish(); return; }
+        var called = false;
+        try {
+          fn(q, page, function(items){
+            if (called) return;
+            called = true;
+            pools[idx] = (items && items.length) ? items : [];
+            if (--pending <= 0) finish();
+          });
+        } catch(e){
+          if (!called){ called = true; if (--pending <= 0) finish(); }
+        }
+      })(AUX_LIST[i], i);
+    }
+    timer = setTimeout(function(){ if (!finished && gen === AS.auxGen) finish(); }, 25000);
+    if (pending === 0) finish();
+  }
+  function auxMerge(pools, gen){
+    if (gen !== AS.auxGen) return;
+    var cand = [], seenRj = {};
+    for (var i = 0; i < AS.items.length; i++){ var r0 = asmrItemRj(AS.items[i]); if (r0){ seenRj[r0] = 1; if (!Object.prototype.hasOwnProperty.call(AUX_HAS, r0)) AUX_HAS[r0] = true; } }
+    for (var a = 0; a < AS.auxItems.length; a++){ if (AS.auxItems[a].rj) seenRj[AS.auxItems[a].rj] = 1; }
+    for (var s = 0; s < pools.length && cand.length < 12; s++){
+      var arr = pools[s] || [], take = 0;
+      for (var j = 0; j < arr.length && take < 3; j++){
+        var it = arr[j];
+        if (!it || !it.rj || !AUX_RJ_RE.test(it.rj)) continue;
+        if (seenRj[it.rj]) continue;
+        seenRj[it.rj] = 1;
+        cand.push(it);
+        take++;
+      }
+    }
+    var idx = 0;
+    (function next(){
+      if (gen !== AS.auxGen) return;
+      if (idx >= cand.length){
+        AS.auxBusy = false; AS.auxDone = true;
+        AS.auxNote = AS.auxItems.length ? "" : "辅助站这次没有补到新作品";
+        renderAsmrBody();
+        return;
+      }
+      var it = cand[idx++];
+      auxHasOnOne(it.rj, function(has){
+        if (gen !== AS.auxGen) return;
+        if (!has){
+          var dup = false;
+          for (var k = 0; k < AS.auxItems.length; k++) if (AS.auxItems[k].rj === it.rj){ dup = true; break; }
+          if (!dup){ AS.auxItems.push(it); renderAsmrBody(); }
+        }
+        next();
+      });
+    })();
+  }
+  window.setAsmrAux = function(k){
+    var v = (k === "1");
+    if ((SET.asmrAux !== false) === v) return;
+    SET.asmrAux = v; saveKV("set", SET);
+    AS.auxGen++; AS.auxItems = []; AS.auxBusy = false; AS.auxDone = false; AS.auxNote = "";
+    AS.sortOpen = true; renderAsmr();
+    if (v) auxFill(AS.lastPage || 1);
+  };
+
+  /* ---- 辅助站作品详情（点进去看音轨、播放、收藏、加歌单都走同一套 AP） ---- */
+  function renderAuxWork(id, force){
+    var aux = auxParseId(id);
+    if (!aux){ return; }
+    TAB = "asmr"; bodyMode("k-mode"); setTab("asmr");
+    if (!force && AW.id === id && (AW.data || AW.loading || AW.err)){
+      if (!$("asmrWorkBody")) $("main").innerHTML = asmrWorkShell();
+      renderAsmrWorkFrame();
+      return;
+    }
+    var site = AUX_BY[aux.site];
+    if (!site){ AW.id = id; AW.data = null; AW.err = "未知来源"; $("main").innerHTML = asmrWorkShell(); renderAsmrWorkFrame(); return; }
+    AW.id = id; AW.data = null; AW.tree = []; AW.tracks = []; AW.loading = true; AW.err = ""; AW.challenge = false; AW.open = {}; AW.active = "";
+    var baseItem = AM_MAP[id] || auxItem(aux.site, aux.rj, aux.rj, "", {});
+    AM_MAP[id] = baseItem;
+    $("main").innerHTML = asmrWorkShell();
+    renderAsmrWorkFrame();
+    window.scrollTo(0, 0);
+    var fn = AUX_ADAPTERS[aux.site] && AUX_ADAPTERS[aux.site].detail;
+    if (!fn){ AW.loading = false; AW.err = "这个来源暂不支持"; renderAsmrWorkFrame(); return; }
+    fn(baseItem, function(d, err){
+      if (AW.id !== id) return;
+      AW.loading = false;
+      if (!d){ AW.err = "加载失败：" + (err || "网络"); renderAsmrWorkFrame(); return; }
+      var it = auxItem(aux.site, aux.rj, d.title || baseItem.title || aux.rj, d.cover || baseItem.cover || "", { url: d.url || baseItem.auxUrl || "" });
+      it.hasSub = baseItem.hasSub;
+      AM_MAP[id] = it;
+      var tree = [], seen = {};
+      var ts = d.tracks || [];
+      for (var i = 0; i < ts.length; i++){
+        var t = ts[i];
+        if (!t || !t.url) continue;
+        if (seen[t.url]) continue;
+        seen[t.url] = 1;
+        tree.push({
+          type:"audio", title: t.title || ("音轨 " + (i + 1)), hash: "t" + i,
+          mediaStreamUrl: auxMedia(t.url), mediaDownloadUrl: auxMedia(t.dl || t.url), duration: t.dur || 0
+        });
+      }
+      AW.tree = tree;
+      AW.tracks = amFlattenTracks(tree);
+      AW.data = {
+        id: id, title: d.title || it.title || aux.rj, name: it.circleName,
+        mainCoverUrl: it.coverBig || it.cover || "", thumbnailCoverUrl: it.coverBig || it.cover || "",
+        source_id: aux.rj, release: d.release || "",
+        tags: d.tags || [], rate_average_2dp: 0, rate_count: 0, review_count: 0, dl_count: 0, price: 0,
+        vas: [], language_editions: [], other_language_editions_in_db: [],
+        aux: aux.site, auxUrl: d.url || baseItem.auxUrl || "", _note: d.note || (tree.length ? "" : "这个作品暂时没有可播放的音轨")
+      };
+      renderAsmrWorkFrame();
+    });
   }
 
   /* ====================================================== 搜索 */
@@ -2785,7 +3747,7 @@
             : '<span class="srctag am">asmr</span>';
           var sub = it.k === "v" ? (it.artist || "") : ((it.workTitle || "") + (it.dur ? (" · " + fmtTime(it.dur)) : ""));
           h += '<div class="hrow" onclick="plPlay(\'' + esc(cur.id) + '\',' + j + ')">'
-            + '<div class="hcover">' + (it.cover ? '<img referrerpolicy="no-referrer" src="' + esc(it.cover) + '">' : '') + '</div>'
+            + '<div class="hcover">' + (it.cover ? '<img referrerpolicy="no-referrer" src="' + esc(auxMedia(it.cover)) + '">' : '') + '</div>'
             + '<div class="hinfo"><div class="htitle">' + (playing ? "▶ " : "") + esc(it.title || ("#" + (it.id || it.key || ""))) + '</div>'
             + '<div class="hmeta">' + badge + esc(sub) + '</div></div>'
             + '<button class="hdel" onclick="event.stopPropagation();plRemove(\'' + esc(cur.id) + '\',' + j + ')">✕</button>'
@@ -2838,7 +3800,7 @@
       var sk = ALLSRC[k];
       h += '<div class="setrow" onclick="openSite(\'' + sk + '\')">打开 ' + srcName(sk) + '<small>' + SRC_META[sk].site.replace('https://','') + '</small><span style="color:#8b93a6">›</span></div>';
     }
-    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.12 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
+    h += '<div class="setrow" onclick="showAbout()">关于<small>selene 2.13 · 视频 / 漫画 / ASMR 三分区 · 自绘界面</small><span style="color:#8b93a6">›</span></div>';
     $("main").innerHTML = h;
   }
   window.delHis = function(id, src){
@@ -2875,7 +3837,7 @@
     toast("标签搜索：" + tagModeLabel());
     renderMine();
   };
-  window.showAbout = function(){ toast("selene 2.12 · iwara / hanime1 / 18comic / asmr.one"); };
+  window.showAbout = function(){ toast("selene 2.13 · iwara / hanime1 / 18comic / asmr.one + 6 辅助站"); };
 
   /* ---------------- 云端更新 ---------------- */
   window.checkUpdateNow = function(){
