@@ -4,7 +4,7 @@
 > iOS 15.0+，SwiftUI + UIKit/WebKit，纯原生零第三方依赖。
 >
 > **当前状态**：2.16 (build 18) 已在 GitHub Actions `macos-latest` 编译通过；已发布 **unsigned 预览 IPA**：
-> Release `ios-v2.16` / `selene-2.16.ipa`（503,014 字节）。App 内 `ios-update.json` 和 `altstore.json` 都指向它。
+> Release `ios-v2.16` / `selene-2.16.ipa`（503,774 字节）。App 内 `ios-update.json` 和 `altstore.json` 都指向它。
 > **已签名 IPA 还没产出**：仓库里没有 Apple Developer 证书 / provisioning profile（Actions secrets 为空），
 > 需要按下面「签名」一节填好 5 个 secrets，再跑 `ios-signed-release`，它会自动替换同一 Release 的 IPA 以及
 > `ios-update.json` / `altstore.json` / `ios/manifest.plist`。签名前的预览包只能用 AltStore / SideStore /

@@ -22,7 +22,7 @@
           "date": "2026-12-22T14:33:00Z",
           "localizedDescription": "selene iOS 2.16：与 Android 2.16 同一份页面。当前包为 unsigned 预览，AltStore 会用你的 Apple ID 重签；真正的已签名版等待仓库配置 Apple 签名 secrets 后由 ios-signed-release 发布。",
           "downloadURL": "https://github.com/ty20788/selene-ios/releases/download/ios-v2.16/selene-2.16.ipa",
-          "size": 503014,
+          "size": 503774,
           "minOSVersion": "15.0"
         }
       ]
