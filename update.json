@@ -1,6 +1,6 @@
 {
-  "versionCode": 18,
-  "versionName": "2.16",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.16/selene-2.16.apk",
-  "notes": "2.16 更新：\n· 辅助站真正全量：去掉六个适配器每站每页 12 条的上限；主页自动往后拉辅助站页（最多 6 页 / 200 部），不用刷新\n· 辅助站作品立即显示，asmr.one 有没有挪到后台核对队列，查到有才移除\n· 修复系统返回直接退出：Android 13+ 注册 OnBackInvokedCallback，先关弹窗/面板、按页内历史回退，最后才退出\n· 新增音频播放进度记忆：退出或杀进程后重开，冷启动恢复底部播放条与上次断点（本地音频自动重建代理地址）"
+  "versionCode": 19,
+  "versionName": "2.17",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v2.17/selene-2.17.apk",
+  "notes": "修复已知bug"
 }

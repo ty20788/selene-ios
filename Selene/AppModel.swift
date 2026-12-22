@@ -196,12 +196,6 @@ final class AppModel: NSObject, ObservableObject, WKScriptMessageHandler, UIDocu
         if kind == "main" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 self?.refreshCookieInfo()
-                if let self = self, !self.autoChecked {
-                    self.autoChecked = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                        self.checkUpdate(silent: true)
-                    }
-                }
             }
             return
         }
