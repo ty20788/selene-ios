@@ -49,7 +49,7 @@ permissions:
 
 jobs:
   build-sign-release:
-    runs-on: macos-15
+    runs-on: macos-latest
     env:
       APPSTORE_API_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
       APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
