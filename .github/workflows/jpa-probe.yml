@@ -10,21 +10,19 @@ jobs:
         run: |
           python3 - <<'PY'
           import requests,re
-          UA={"User-Agent":"Mozilla/5.0 (Linux; Android 14; SM-S9110) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36","Accept":"*/*"}
-          s=requests.Session()
-          urls=["https://japaneseasmr.com/feed/","https://japaneseasmr.com/?feed=rss2","https://japaneseasmr.com/feed/?paged=2","https://japaneseasmr.com/sitemap.xml","https://japaneseasmr.com/wp-sitemap.xml","https://japaneseasmr.com/wp-json/","https://japaneseasmr.com/wp-json/wp/v2/posts?rest_route=/wp/v2/posts","https://v.weeab0o.xyz/RJ01800787.m3u8"]
-          for u in urls:
+          UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36","Accept":"*/*"}
+          for u in ["https://japaneseasmr.com/wp-sitemap-posts-post-1.xml","https://www.japaneseasmr.com/post-sitemap1.xml","https://japaneseasmr.com/post-sitemap1.xml"]:
               try:
-                  hd=dict(UA); 
-                  if "v.weeab0o" in u: hd["Referer"]="https://japaneseasmr.com/"
-                  r=s.get(u,headers=hd,timeout=30); t=r.text
-                  print("===",u,r.status_code,len(t),r.headers.get("content-type"))
-                  for kw in ["m3u8","RJ01800787","<item>","<entry>","<loc>","entry-title","site-archive-post","RJ0"]:
-                      print("KW",kw,len(re.findall(kw,t,re.I)))
-                  if "feed" in u or "rss2" in u:
-                      print(t[:1200].replace("\n"," "))
-                      for m in re.finditer(r'https?[^"\s<>]+\.m3u8[^"\s<>]*',t): print("URL",m.group(0)[:180])
-                      for m in re.finditer(r'RJ\d{6,}',t): print("RJ",m.group(0))
-                  if "sitemap" in u: print(t[:500].replace("\n"," "))
+                  r=requests.get(u,headers=UA,timeout=40); t=r.text
+                  print("=== SM",u,r.status_code,len(t))
+                  for kw in ["<loc>","RJ0","image:loc","image:title","<title>","153431","<news:title>","m3u8"]: print("KW",kw,len(re.findall(kw,t,re.I)))
+                  print(t[:1200].replace("\n"," "))
+                  for m in re.finditer(r'RJ\d{6,}',t): print("RJ",m.group(0)); break
               except Exception as e: print("ERR",u,e)
+          url="https://japaneseasmr.com/"
+          for pu in ["https://api.allorigins.win/raw?url="+requests.utils.quote(url,safe=""),"https://api.codetabs.com/v1/proxy?quest="+requests.utils.quote(url,safe=""),"https://corsproxy.io/?url="+requests.utils.quote(url,safe="")]:
+              try:
+                  r=requests.get(pu,headers=UA,timeout=60); t=r.text
+                  print("=== PROXY",pu[:80],r.status_code,len(t),"site-archive-post",t.count("site-archive-post"),"RJ",len(re.findall(r"RJ\d{6,}",t)))
+              except Exception as e: print("ERR",pu[:80],e)
           PY
