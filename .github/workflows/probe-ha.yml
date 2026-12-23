@@ -8,7 +8,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: run HA probe
-        run: python3 probe_ha.py
+        run: |
+          python3 probe_ha.py
+          java probe_ha_check.java
       - name: upload result
         uses: actions/upload-artifact@v4
         with:
