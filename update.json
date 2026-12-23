@@ -1,7 +1,7 @@
 {
-  "versionCode": 42,
-  "versionName": "3.15",
-  "url": "https://cdn.jsdelivr.net/gh/ty20788/selene-ios@main/apk/selene-3.15.apk",
-  "githubUrl": "https://github.com/ty20788/selene-ios/releases/download/v3.15/selene-3.15.apk",
-  "notes": "修复 JPA 列表不刷新和排序问题"
+  "versionCode": 43,
+  "versionName": "3.16",
+  "url": "https://cdn.jsdelivr.net/gh/ty20788/selene-ios@main/apk/selene-3.16.apk",
+  "githubUrl": "https://github.com/ty20788/selene-ios/releases/download/v3.16/selene-3.16.apk",
+  "notes": "修复 JPA 章节切分与播放端同步"
 }
