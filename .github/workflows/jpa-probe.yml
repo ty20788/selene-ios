@@ -1,0 +1,32 @@
+name: jpa-probe
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe
+        run: |
+          python3 - <<'PY'
+          import requests,re,json
+          UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36","Accept":"text/html,application/xhtml+xml"}
+          s=requests.Session()
+          for url in ["https://japaneseasmr.com/wp-json/wp/v2/posts?per_page=5&_fields=id,link,title,date","https://japaneseasmr.com/"]:
+              try:
+                  r=s.get(url,headers=UA,timeout=30); print("=== GET",url,r.status_code,len(r.text)); print(r.text[:500].replace("\n"," "))
+              except Exception as e: print("ERR",url,e)
+          try:
+              arr=s.get("https://japaneseasmr.com/wp-json/wp/v2/posts?per_page=5&_fields=id,link,title,date",headers=UA,timeout=30).json()
+              for p in arr: print("POST",p.get("date"),p.get("link"),str((p.get("title") or {}).get("rendered",""))[:80])
+              if arr:
+                  u=arr[0]["link"]; r=s.get(u,headers=UA,timeout=30); h=r.text
+                  print("=== POST",u,r.status_code,len(h))
+                  open("post.html","w",encoding="utf-8").write(h)
+                  for kw in ["<audio","<video","<iframe","<source","data-src","data-audio","data-video","data-url","jwplayer","player","m3u8","mp3","m4a","wav","flac","ogg","opus","aac","wp-content/uploads","contentUrl","audio_url"]:
+                      ms=[m.start() for m in re.finditer(kw,h,re.I)]
+                      print("KW",kw,len(ms))
+                      for i in ms[:2]: print("  ",h[max(0,i-100):i+260].replace("\n"," ")[:360])
+                  for m in re.finditer(r'https?[^"\'\s<>]+\.(?:mp3|m4a|wav|flac|ogg|opus|aac|m3u8)[^"\'\s<>]*',h,re.I): print("URL",m.group(0)[:240])
+          except Exception as e: print("POSTPROBE ERR",e)
+          PY
