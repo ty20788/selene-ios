@@ -1,0 +1,16 @@
+name: probe-ha
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: run HA probe
+        run: python3 probe_ha.py
+      - name: upload result
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-ha-result
+          path: probe_ha_result.txt
