@@ -1,9 +1,0 @@
-name: trans-probe
-on: workflow_dispatch
-jobs:
-  probe:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: probe
-        run: python3 trans_probe.py
