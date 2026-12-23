@@ -1,0 +1,26 @@
+name: jpa-probe
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe
+        run: |
+          python3 - <<'PY'
+          import requests,re
+          UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36","Accept":"text/html,application/xhtml+xml"}
+          for u in [
+            "https://japaneseasmr-com.translate.goog/153431/?_x_tr_sl=ja&_x_tr_tl=zh-CN&_x_tr_hl=zh-CN",
+            "https://japaneseasmr-com.translate.goog/?_x_tr_sl=ja&_x_tr_tl=zh-CN&_x_tr_hl=zh-CN",
+            "https://r.jina.ai/http://japaneseasmr.com/153431/",
+            "https://r.jina.ai/https://www.japaneseasmr.com/153431/",
+            "https://japaneseasmr.com/wp-json/oembed/1.0/embed?url=https%3A%2F%2Fjapaneseasmr.com%2F153431%2F&format=json"
+          ]:
+              try:
+                  r=requests.get(u,headers=UA,timeout=45); t=r.text
+                  print("===",u,r.status_code,len(t),"cards",t.count("site-archive-post"),"m3u8",t.lower().count("m3u8"),"RJ",len(re.findall(r"RJ\d{6,}",t)),"cf",("Just a moment" in t or "Attention Required" in t))
+                  print("HEAD",t[:200].replace("\n"," "))
+              except Exception as e: print("ERR",u,e)
+          PY
