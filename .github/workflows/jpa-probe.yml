@@ -9,37 +9,30 @@ jobs:
       - name: Probe
         run: |
           python3 - <<'PY'
-          import requests,re,json
+          import requests,re
           UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36","Accept":"text/html,application/xhtml+xml"}
           s=requests.Session()
           r=s.get("https://japaneseasmr.com/",headers=UA,timeout=30); h=r.text
           print("HOME",r.status_code,len(h))
-          links=[]
-          for m in re.finditer(r'<a[^>]+href="(https://japaneseasmr\.com/[^"#?]+)"[^>]*>(.*?)</a>',h,re.S):
-              u=m.group(1); t=re.sub(r'<[^>]+>',' ',m.group(2)); t=re.sub(r'\s+',' ',t).strip()
-              if u.rstrip('/')!='https://japaneseasmr.com' and (t or True): links.append((u,t[:80]))
-          seenu=set(); arts=[]
-          for u,t in links:
-              if u in seenu: continue
-              seenu.add(u)
-              if re.search(r'/\d{4}/|/[a-z0-9-]{8,}/?$',u) and not re.search(r'/category/|/tag/|/page/|/wp-|/author/|/feed/|/contact|/about|/privacy|/dmca|/terms',u,re.I):
-                  arts.append((u,t))
-          print("ARTLINKS",len(arts))
-          for u,t in arts[:12]: print("ART",u,"|",t)
-          if arts:
-              u=arts[0][0]; r=s.get(u,headers=UA,timeout=30); ph=r.text
+          urls=[]
+          for m in re.finditer(r'href="([^"]+)"',h):
+              u=m.group(1)
+              if re.search(r'^https://japaneseasmr\.com/(?:\d{5,7}|[^/]*rj\d+[^/]*)/?$',u,re.I): urls.append(u)
+              elif re.match(r'^/\d{5,7}/?$',u): urls.append("https://japaneseasmr.com"+u)
+          urls=list(dict.fromkeys(urls))
+          print("URLS",len(urls),urls[:10])
+          rjurls=[]
+          for m in re.finditer(r'https://pic\.weeabo0\.xyz/(RJ\d+)_img_main\.jpg',h,re.I): rjurls.append(m.group(1))
+          print("HOMERJ",list(dict.fromkeys(rjurls))[:10])
+          if urls:
+              u=urls[0]; r=s.get(u,headers=UA,timeout=30); ph=r.text
               print("=== POST",u,r.status_code,len(ph))
               open("post.html","w",encoding="utf-8").write(ph)
-              # content block
-              ci=ph.find('entry-content'); print("CONTENTIDX",ci)
-              if ci>=0: print("CONTENT",ph[ci:ci+2500].replace("\n"," ")[:2500])
-              for kw in ["<audio","<video","<iframe","<source","data-src","data-audio","data-video","data-url","jwplayer","player","m3u8","mp3","m4a","wav","flac","ogg","opus","aac","wp-content/uploads","contentUrl","audio_url","drive.google","soundcloud","bilibili","youtube"]:
+              for kw in ["<audio","<video","<iframe","<source","data-src","data-audio","data-video","data-url","data-mp3","jwplayer","player","m3u8","mp3","m4a","wav","flac","ogg","opus","aac","wp-content/uploads","contentUrl","audio_url","cleanaudio","shortcode","audio-player","wpcf7","drive.google"]:
                   ms=[m.start() for m in re.finditer(kw,ph,re.I)]
                   print("KW",kw,len(ms))
-                  for i in ms[:2]: print("  ",ph[max(0,i-100):i+260].replace("\n"," ")[:360])
-              for m in re.finditer(r'https?[^"\'\s<>]+\.(?:mp3|m4a|wav|flac|ogg|opus|aac|m3u8)[^"\'\s<>]*',ph,re.I): print("URL",m.group(0)[:240])
-              # script src / inline data
-              for m in re.finditer(r'<script[^>]*src="([^"]+)"',ph,re.I):
-                  src=m.group(1)
-                  if re.search(r'player|audio|media|gdrive|sound|bunny|stream',src,re.I): print("SCRIPT",src[:200])
+                  for i in ms[:2]: print("  ",ph[max(0,i-100):i+300].replace("\n"," ")[:400])
+              for m in re.finditer(r'https?[^"\'\s<>]+\.(?:mp3|m4a|wav|flac|ogg|opus|aac|m3u8)[^"\'\s<>]*',ph,re.I): print("URL",m.group(0)[:260])
+              ci=ph.find('entry-content'); print("CONTENTIDX",ci)
+              if ci>=0: print("CONTENT",ph[ci:ci+4000].replace("\n"," ")[:4000])
           PY
