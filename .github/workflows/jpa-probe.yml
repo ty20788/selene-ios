@@ -12,21 +12,34 @@ jobs:
           import requests,re,json
           UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36","Accept":"text/html,application/xhtml+xml"}
           s=requests.Session()
-          for url in ["https://japaneseasmr.com/wp-json/wp/v2/posts?per_page=5&_fields=id,link,title,date","https://japaneseasmr.com/"]:
-              try:
-                  r=s.get(url,headers=UA,timeout=30); print("=== GET",url,r.status_code,len(r.text)); print(r.text[:500].replace("\n"," "))
-              except Exception as e: print("ERR",url,e)
-          try:
-              arr=s.get("https://japaneseasmr.com/wp-json/wp/v2/posts?per_page=5&_fields=id,link,title,date",headers=UA,timeout=30).json()
-              for p in arr: print("POST",p.get("date"),p.get("link"),str((p.get("title") or {}).get("rendered",""))[:80])
-              if arr:
-                  u=arr[0]["link"]; r=s.get(u,headers=UA,timeout=30); h=r.text
-                  print("=== POST",u,r.status_code,len(h))
-                  open("post.html","w",encoding="utf-8").write(h)
-                  for kw in ["<audio","<video","<iframe","<source","data-src","data-audio","data-video","data-url","jwplayer","player","m3u8","mp3","m4a","wav","flac","ogg","opus","aac","wp-content/uploads","contentUrl","audio_url"]:
-                      ms=[m.start() for m in re.finditer(kw,h,re.I)]
-                      print("KW",kw,len(ms))
-                      for i in ms[:2]: print("  ",h[max(0,i-100):i+260].replace("\n"," ")[:360])
-                  for m in re.finditer(r'https?[^"\'\s<>]+\.(?:mp3|m4a|wav|flac|ogg|opus|aac|m3u8)[^"\'\s<>]*',h,re.I): print("URL",m.group(0)[:240])
-          except Exception as e: print("POSTPROBE ERR",e)
+          r=s.get("https://japaneseasmr.com/",headers=UA,timeout=30); h=r.text
+          print("HOME",r.status_code,len(h))
+          links=[]
+          for m in re.finditer(r'<a[^>]+href="(https://japaneseasmr\.com/[^"#?]+)"[^>]*>(.*?)</a>',h,re.S):
+              u=m.group(1); t=re.sub(r'<[^>]+>',' ',m.group(2)); t=re.sub(r'\s+',' ',t).strip()
+              if u.rstrip('/')!='https://japaneseasmr.com' and (t or True): links.append((u,t[:80]))
+          seenu=set(); arts=[]
+          for u,t in links:
+              if u in seenu: continue
+              seenu.add(u)
+              if re.search(r'/\d{4}/|/[a-z0-9-]{8,}/?$',u) and not re.search(r'/category/|/tag/|/page/|/wp-|/author/|/feed/|/contact|/about|/privacy|/dmca|/terms',u,re.I):
+                  arts.append((u,t))
+          print("ARTLINKS",len(arts))
+          for u,t in arts[:12]: print("ART",u,"|",t)
+          if arts:
+              u=arts[0][0]; r=s.get(u,headers=UA,timeout=30); ph=r.text
+              print("=== POST",u,r.status_code,len(ph))
+              open("post.html","w",encoding="utf-8").write(ph)
+              # content block
+              ci=ph.find('entry-content'); print("CONTENTIDX",ci)
+              if ci>=0: print("CONTENT",ph[ci:ci+2500].replace("\n"," ")[:2500])
+              for kw in ["<audio","<video","<iframe","<source","data-src","data-audio","data-video","data-url","jwplayer","player","m3u8","mp3","m4a","wav","flac","ogg","opus","aac","wp-content/uploads","contentUrl","audio_url","drive.google","soundcloud","bilibili","youtube"]:
+                  ms=[m.start() for m in re.finditer(kw,ph,re.I)]
+                  print("KW",kw,len(ms))
+                  for i in ms[:2]: print("  ",ph[max(0,i-100):i+260].replace("\n"," ")[:360])
+              for m in re.finditer(r'https?[^"\'\s<>]+\.(?:mp3|m4a|wav|flac|ogg|opus|aac|m3u8)[^"\'\s<>]*',ph,re.I): print("URL",m.group(0)[:240])
+              # script src / inline data
+              for m in re.finditer(r'<script[^>]*src="([^"]+)"',ph,re.I):
+                  src=m.group(1)
+                  if re.search(r'player|audio|media|gdrive|sound|bunny|stream',src,re.I): print("SCRIPT",src[:200])
           PY
