@@ -9,26 +9,15 @@ jobs:
       - name: Probe
         run: |
           python3 - <<'PY'
-          import requests,re
-          UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36","Accept":"*/*"}
-          s=requests.Session()
-          u="https://v.weeab0o.xyz/RJ01800787.m3u8"
-          for ref in ["https://japaneseasmr.com/",None]:
-              hdr=dict(UA); hdr["Referer"]=ref if ref else ""; hdr.pop("Referer",None) if not ref else None
-              try:
-                  r=s.get(u,headers=hdr,timeout=30); print("=== M3U8 ref",ref,r.status_code,len(r.content),r.headers.get("content-type"),r.headers.get("access-control-allow-origin")); t=r.text; print(t[:1500].replace("\r",""))
-                  if r.status_code==200:
-                      lines=[x.strip() for x in t.splitlines()]
-                      keys=[x for x in lines if x.startswith("#EXT-X-KEY")]; print("KEYS",keys[:3])
-                      urls=[x for x in lines if x and not x.startswith("#")]
-                      print("SEGS",urls[:3],len(urls))
-                      if urls:
-                          import urllib.parse
-                          su=urllib.parse.urljoin(u,urls[0]); r2=s.get(su,headers=hdr,timeout=30); print("SEG",r2.status_code,len(r2.content),r2.headers.get("content-type"),su[:150])
-                      if keys:
-                          for k in keys[:1]:
-                              m=re.search(r'URI="([^"]+)"',k)
-                              if m:
-                                  ku=urllib.parse.urljoin(u,m.group(1)); rk=s.get(ku,headers=hdr,timeout=30); print("KEYURL",rk.status_code,len(rk.content),ku[:160])
-              except Exception as e: print("ERR",ref,e)
+          import requests
+          UAS={
+            "mobile":"Mozilla/5.0 (Linux; Android 14; SM-S9110) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+            "desktop":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          }
+          for name,ua in UAS.items():
+              for url in ["https://japaneseasmr.com/153431/","https://japaneseasmr.com/","https://japaneseasmr.com/?s=RJ01800787"]:
+                  try:
+                      r=requests.get(url,headers={"User-Agent":ua,"Accept":"text/html,application/xhtml+xml","Accept-Language":"ja,en;q=0.8","Referer":"https://japaneseasmr.com/"},timeout=30)
+                      print("RES",name,url,r.status_code,len(r.text), "m3u8", ".m3u8" in r.text, "title", ("<title>" in r.text))
+                  except Exception as e: print("ERR",name,url,e)
           PY
