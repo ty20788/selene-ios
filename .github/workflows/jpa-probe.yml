@@ -9,20 +9,11 @@ jobs:
       - name: Probe
         run: |
           python3 - <<'PY'
-          import requests,re
-          UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36","Accept":"*/*"}
-          for u in ["https://japaneseasmr.com/wp-sitemap-posts-post-1.xml","https://www.japaneseasmr.com/post-sitemap1.xml","https://japaneseasmr.com/post-sitemap1.xml"]:
+          import requests
+          UA={"User-Agent":"Mozilla/5.0 (Linux; Android 14; SM-S9110) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36","Accept":"text/html,application/xhtml+xml,*/*","Referer":"https://japaneseasmr.com/"}
+          for u in ["https://japaneseasmr.com/","https://japaneseasmr.com/?_t=1798028000","https://japaneseasmr.com/153431/","https://japaneseasmr.com/153431/?_t=1798028000","https://japaneseasmr.com/page/2/?_t=1798028000","https://japaneseasmr.com/page/2/"]:
               try:
-                  r=requests.get(u,headers=UA,timeout=40); t=r.text
-                  print("=== SM",u,r.status_code,len(t))
-                  for kw in ["<loc>","RJ0","image:loc","image:title","<title>","153431","<news:title>","m3u8"]: print("KW",kw,len(re.findall(kw,t,re.I)))
-                  print(t[:1200].replace("\n"," "))
-                  for m in re.finditer(r'RJ\d{6,}',t): print("RJ",m.group(0)); break
+                  r=requests.get(u,headers=UA,timeout=30); t=r.text
+                  print("RES",r.status_code,len(t),u,"cards",t.count("site-archive-post"),"m3u8",t.count("m3u8"),"cf",("Just a moment" in t or "Attention Required" in t))
               except Exception as e: print("ERR",u,e)
-          url="https://japaneseasmr.com/"
-          for pu in ["https://api.allorigins.win/raw?url="+requests.utils.quote(url,safe=""),"https://api.codetabs.com/v1/proxy?quest="+requests.utils.quote(url,safe=""),"https://corsproxy.io/?url="+requests.utils.quote(url,safe="")]:
-              try:
-                  r=requests.get(pu,headers=UA,timeout=60); t=r.text
-                  print("=== PROXY",pu[:80],r.status_code,len(t),"site-archive-post",t.count("site-archive-post"),"RJ",len(re.findall(r"RJ\d{6,}",t)))
-              except Exception as e: print("ERR",pu[:80],e)
           PY
