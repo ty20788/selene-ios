@@ -10,29 +10,25 @@ jobs:
         run: |
           python3 - <<'PY'
           import requests,re
-          UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36","Accept":"text/html,application/xhtml+xml"}
+          UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36","Accept":"*/*"}
           s=requests.Session()
-          r=s.get("https://japaneseasmr.com/",headers=UA,timeout=30); h=r.text
-          print("HOME",r.status_code,len(h))
-          urls=[]
-          for m in re.finditer(r'href="([^"]+)"',h):
-              u=m.group(1)
-              if re.search(r'^https://japaneseasmr\.com/(?:\d{5,7}|[^/]*rj\d+[^/]*)/?$',u,re.I): urls.append(u)
-              elif re.match(r'^/\d{5,7}/?$',u): urls.append("https://japaneseasmr.com"+u)
-          urls=list(dict.fromkeys(urls))
-          print("URLS",len(urls),urls[:10])
-          rjurls=[]
-          for m in re.finditer(r'https://pic\.weeabo0\.xyz/(RJ\d+)_img_main\.jpg',h,re.I): rjurls.append(m.group(1))
-          print("HOMERJ",list(dict.fromkeys(rjurls))[:10])
-          if urls:
-              u=urls[0]; r=s.get(u,headers=UA,timeout=30); ph=r.text
-              print("=== POST",u,r.status_code,len(ph))
-              open("post.html","w",encoding="utf-8").write(ph)
-              for kw in ["<audio","<video","<iframe","<source","data-src","data-audio","data-video","data-url","data-mp3","jwplayer","player","m3u8","mp3","m4a","wav","flac","ogg","opus","aac","wp-content/uploads","contentUrl","audio_url","cleanaudio","shortcode","audio-player","wpcf7","drive.google"]:
-                  ms=[m.start() for m in re.finditer(kw,ph,re.I)]
-                  print("KW",kw,len(ms))
-                  for i in ms[:2]: print("  ",ph[max(0,i-100):i+300].replace("\n"," ")[:400])
-              for m in re.finditer(r'https?[^"\'\s<>]+\.(?:mp3|m4a|wav|flac|ogg|opus|aac|m3u8)[^"\'\s<>]*',ph,re.I): print("URL",m.group(0)[:260])
-              ci=ph.find('entry-content'); print("CONTENTIDX",ci)
-              if ci>=0: print("CONTENT",ph[ci:ci+4000].replace("\n"," ")[:4000])
+          u="https://v.weeab0o.xyz/RJ01800787.m3u8"
+          for ref in ["https://japaneseasmr.com/",None]:
+              hdr=dict(UA); hdr["Referer"]=ref if ref else ""; hdr.pop("Referer",None) if not ref else None
+              try:
+                  r=s.get(u,headers=hdr,timeout=30); print("=== M3U8 ref",ref,r.status_code,len(r.content),r.headers.get("content-type"),r.headers.get("access-control-allow-origin")); t=r.text; print(t[:1500].replace("\r",""))
+                  if r.status_code==200:
+                      lines=[x.strip() for x in t.splitlines()]
+                      keys=[x for x in lines if x.startswith("#EXT-X-KEY")]; print("KEYS",keys[:3])
+                      urls=[x for x in lines if x and not x.startswith("#")]
+                      print("SEGS",urls[:3],len(urls))
+                      if urls:
+                          import urllib.parse
+                          su=urllib.parse.urljoin(u,urls[0]); r2=s.get(su,headers=hdr,timeout=30); print("SEG",r2.status_code,len(r2.content),r2.headers.get("content-type"),su[:150])
+                      if keys:
+                          for k in keys[:1]:
+                              m=re.search(r'URI="([^"]+)"',k)
+                              if m:
+                                  ku=urllib.parse.urljoin(u,m.group(1)); rk=s.get(ku,headers=hdr,timeout=30); print("KEYURL",rk.status_code,len(rk.content),ku[:160])
+              except Exception as e: print("ERR",ref,e)
           PY
