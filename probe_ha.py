@@ -12,13 +12,13 @@ def get(url, headers=None, timeout=30, maxb=3000):
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             b = r.read(maxb)
-            return r.status, dict(r.headers), b, bytes(r.headers)
+            return r.status, dict(r.headers), b
     except urllib.error.HTTPError as e:
-        return e.code, dict(e.headers), e.read(maxb), b""
+        return e.code, dict(e.headers), e.read(maxb)
     except Exception as e:
-        return -1, {}, str(e).encode(), b""
+        return -1, {}, str(e).encode()
 # 1) latest audio post
-st, hd, b, _ = get("https://hentaiasmr.moe/wp-json/wp/v2/posts?per_page=20&_embed=1", {"Accept":"application/json"})
+st, hd, b = get("https://hentaiasmr.moe/wp-json/wp/v2/posts?per_page=20&_embed=1", {"Accept":"application/json"}, maxb=400000)
 log("list", st, len(b))
 posts = []
 try: posts = json.loads(b.decode("utf-8","replace"))
@@ -34,6 +34,8 @@ if not link and posts:
         if not (p.get("title") or {}).get("rendered","").lower().startswith("[video]"):
             link = p.get("link",""); break
 log("post", link)
+if not link:
+    open("probe_ha_result.txt","w",encoding="utf-8").write("\n".join(out)); raise SystemExit(1)
 # 2) fetch detail, collect cookies
 cj = http.cookiejar.CookieJar()
 op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
@@ -47,29 +49,29 @@ def get2(url, headers=None, timeout=30, maxb=200000):
         return e.code, dict(e.headers), e.read(5000)
     except Exception as e:
         return -1, {}, str(e).encode()
-st, hd, html = get2(link, {"Referer":"https://hentaiasmr.moe/","Accept":"text/html"}, maxb=400000)
+st, hd, html = get2(link, {"Referer":"https://hentaiasmr.moe/","Accept":"text/html"}, maxb=500000)
 log("detail", st, len(html), "cookies", [(c.name, c.value[:60], c.domain) for c in cj])
 text = html.decode("utf-8","replace")
 urls = []
-for m in re.finditer(r'https?://[^"\'\s<>]+?\.(?:mp3|m4a|wav|flac|ogg|opus|m4a)(?:\?[^"\'\s<>]*)?', text):
+for m in re.finditer(r'https?://[^"\'\s<>]+?\.(?:mp3|m4a|wav|flac|ogg|opus)(?:\?[^"\'\s<>]*)?', text):
     u = m.group(0).replace("\\/","/")
     if u not in urls: urls.append(u)
-log("media urls", urls[:6])
+log("media urls", urls[:8])
 media = urls[0] if urls else ""
 if not media:
     m = re.search(r'file\s*:\s*["\']([^"\']+)', text)
     if m: media = m.group(1).replace("\\/","/")
 log("media", media)
-# cookies for cdn
+if not media:
+    open("probe_ha_result.txt","w",encoding="utf-8").write("\n".join(out)); raise SystemExit(1)
 cookie_cdn = "; ".join(c.name+"="+c.value for c in cj if c.domain.endswith("hentaiasmr.moe"))
 log("cookie_cdn", cookie_cdn[:300])
 def test(name, hdrs, ua=UA, maxb=2048):
     h = {"User-Agent": ua, "Accept": "*/*", "Range": "bytes=0-2047"}
     h.update(hdrs)
-    st, hd, b, _ = get(media, h, maxb=maxb)
-    log(name, "->", st, "ct", hd.get("Content-Type"), "cr", hd.get("Content-Range"), "len", len(b), "head", (b[:80].decode("utf-8","replace") if st < 300 else "").replace("\n"," "))
+    st, hd, b = get(media, h, maxb=maxb)
+    log(name, "->", st, "ct", hd.get("Content-Type"), "cr", hd.get("Content-Range"), "len", len(b), "head", (b[:80].decode("utf-8","replace") if st < 300 else b[:120].decode("utf-8","replace")).replace("\n"," "))
 root = "https://hentaiasmr.moe/"
-ref = "https://hentaiasmr.moe/"
 cook = {"Cookie": cookie_cdn} if cookie_cdn else {}
 tests = [
  ("none", {}),
@@ -86,10 +88,12 @@ tests = [
  ("desk_ref_root", {"Referer": root}, DESK),
  ("desk_ref_post", {"Referer": link}, DESK),
 ]
-for name, hdrs, *ua in tests:
-    try: test(name, hdrs, **( { "ua": ua[0] } if ua else {} ))
+for item in tests:
+    name, hdrs = item[0], item[1]
+    try:
+        if len(item) > 2: test(name, hdrs, ua=item[2])
+        else: test(name, hdrs)
     except Exception as e: log(name, "ERR", e)
-# test without range, HEAD-ish
-st, hd, b, _ = get(media, {"User-Agent": UA, "Accept":"*/*", "Referer": root}, maxb=512)
+st, hd, b = get(media, {"User-Agent": UA, "Accept":"*/*", "Referer": root}, maxb=512)
 log("ref_root_no_range", st, hd.get("Content-Type"), hd.get("Content-Range"), hd.get("Content-Length"), len(b))
 open("probe_ha_result.txt","w",encoding="utf-8").write("\n".join(out))
