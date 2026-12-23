@@ -1,7 +1,7 @@
 {
-  "versionCode": 38,
-  "versionName": "3.11",
-  "url": "https://cdn.jsdelivr.net/gh/ty20788/selene-ios@main/apk/selene-3.11.apk",
-  "githubUrl": "https://github.com/ty20788/selene-ios/releases/download/v3.11/selene-3.11.apk",
+  "versionCode": 39,
+  "versionName": "3.12",
+  "url": "https://cdn.jsdelivr.net/gh/ty20788/selene-ios@main/apk/selene-3.12.apk",
+  "githubUrl": "https://github.com/ty20788/selene-ios/releases/download/v3.12/selene-3.12.apk",
   "notes": "修复已知bug"
 }
