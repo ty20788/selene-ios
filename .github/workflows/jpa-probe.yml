@@ -9,15 +9,17 @@ jobs:
       - name: Probe
         run: |
           python3 - <<'PY'
-          import requests
-          UAS={
-            "mobile":"Mozilla/5.0 (Linux; Android 14; SM-S9110) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
-            "desktop":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-          }
-          for name,ua in UAS.items():
-              for url in ["https://japaneseasmr.com/153431/","https://japaneseasmr.com/","https://japaneseasmr.com/?s=RJ01800787"]:
-                  try:
-                      r=requests.get(url,headers={"User-Agent":ua,"Accept":"text/html,application/xhtml+xml","Accept-Language":"ja,en;q=0.8","Referer":"https://japaneseasmr.com/"},timeout=30)
-                      print("RES",name,url,r.status_code,len(r.text), "m3u8", ".m3u8" in r.text, "title", ("<title>" in r.text))
-                  except Exception as e: print("ERR",name,url,e)
+          import requests,re
+          UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36","Accept":"text/html,application/xhtml+xml"}
+          r=requests.get("https://japaneseasmr.com/",headers=UA,timeout=30); h=r.text
+          print("HOME",r.status_code,len(h))
+          for kw in ["site-archive-post","entry-title","site-archive","post-thumbnail","entry-excerpt","entry-tagline","archive-post","<article","elementor-post","post-item"]:
+              print("KW",kw,len(re.findall(kw,h,re.I)))
+          i=h.find("153431"); print("IDX153431",i)
+          # find all absolute/relative article URLs around cards
+          for m in re.finditer(r'153431',h):
+              print("SNIP",h[max(0,m.start()-900):m.start()+900].replace("\n"," ")[:1800]); break
+          # print first 5000 chars of main
+          bi=h.find("<main"); print("MAINIDX",bi); 
+          if bi>=0: print("MAIN",h[bi:bi+5000].replace("\n"," ")[:5000])
           PY
