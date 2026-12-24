@@ -1,7 +1,7 @@
 {
-  "versionCode": 44,
-  "versionName": "3.17",
-  "url": "https://cdn.jsdelivr.net/gh/ty20788/selene-ios@main/apk/selene-3.17.apk",
-  "githubUrl": "https://github.com/ty20788/selene-ios/releases/download/v3.17/selene-3.17.apk",
-  "notes": "JPA 全音频分节与自动分节兜底"
+  "versionCode": 45,
+  "versionName": "3.18",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v3.18/selene-3.18.apk",
+  "githubUrl": "https://github.com/ty20788/selene-ios/releases/download/v3.18/selene-3.18.apk",
+  "notes": "在线音频转字幕、翻译并自动载入本地保存"
 }
