@@ -1,7 +1,7 @@
 {
-  "versionCode": 47,
-  "versionName": "3.20",
-  "url": "https://github.com/ty20788/selene-ios/releases/download/v3.20/selene-3.20.apk",
-  "githubUrl": "https://github.com/ty20788/selene-ios/releases/download/v3.20/selene-3.20.apk",
-  "notes": "字幕 5 路并行、DeepSeek/GPT 预设、辅助站搜索与自动分片"
+  "versionCode": 48,
+  "versionName": "3.20.1",
+  "url": "https://github.com/ty20788/selene-ios/releases/download/v3.20.1/selene-3.20.1.apk",
+  "githubUrl": "https://github.com/ty20788/selene-ios/releases/download/v3.20.1/selene-3.20.1.apk",
+  "notes": "修复已知bug，添加未知bug"
 }
