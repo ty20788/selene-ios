@@ -1,7 +1,7 @@
 {
-    "versionCode":  71,
+    "versionCode":  73,
     "versionName":  "3.21.1",
     "url":  "https://github.com/ty20788/selene-ios/releases/download/v3.21.1/selene-3.21.1.apk",
     "githubUrl":  "https://github.com/ty20788/selene-ios/releases/download/v3.21.1/selene-3.21.1.apk",
-    "notes":  "悬浮字幕长行显示：96vw 宽度，放不下才换行"
+    "notes":  "修复bug"
 }
