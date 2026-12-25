@@ -1,7 +1,7 @@
 {
-    "versionCode":  67,
+    "versionCode":  69,
     "versionName":  "3.21.1",
     "url":  "https://github.com/ty20788/selene-ios/releases/download/v3.21.1/selene-3.21.1.apk",
     "githubUrl":  "https://github.com/ty20788/selene-ios/releases/download/v3.21.1/selene-3.21.1.apk",
-    "notes":  "悬浮字幕优化：透明置顶、触摸穿透、位置锁定、上一句/本句/下一句"
+    "notes":  "修复bug"
 }
