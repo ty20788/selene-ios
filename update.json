@@ -1,7 +1,7 @@
 {
-    "versionCode":  75,
-    "versionName":  "3.21.1",
-    "url":  "https://github.com/ty20788/selene-ios/releases/download/v3.21.1/selene-3.21.1.apk",
-    "githubUrl":  "https://github.com/ty20788/selene-ios/releases/download/v3.21.1/selene-3.21.1.apk",
-    "notes":  "修复bug"
+    "versionCode":  86,
+    "versionName":  "3.22.2",
+    "url":  "https://github.com/ty20788/selene-ios/releases/download/v3.22.2/selene-3.22.2.apk",
+    "githubUrl":  "https://github.com/ty20788/selene-ios/releases/download/v3.22.2/selene-3.22.2.apk",
+    "notes":  "做了一点小更新，优化了架构"
 }
