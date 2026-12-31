@@ -1,7 +1,7 @@
 {
-    "versionCode":  86,
-    "versionName":  "3.22.2",
-    "url":  "https://github.com/ty20788/selene-ios/releases/download/v3.22.2/selene-3.22.2.apk",
-    "githubUrl":  "https://github.com/ty20788/selene-ios/releases/download/v3.22.2/selene-3.22.2.apk",
-    "notes":  "做了一点小更新，优化了架构"
+    "versionCode":  94,
+    "versionName":  "3.25",
+    "url":  "https://github.com/ty20788/selene-ios/releases/download/v3.25/selene-3.25.apk",
+    "githubUrl":  "https://github.com/ty20788/selene-ios/releases/download/v3.25/selene-3.25.apk",
+    "notes":  "修复 JapaneseASMR 更新后仍显示旧列表的问题。原站暂时不可用时，自动从备用目录加载近期上架作品，显示最近上架日期并支持继续翻页。"
 }
